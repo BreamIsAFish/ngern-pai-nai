@@ -26,8 +26,10 @@ export function balances(legs: Leg[]): Record<string, number> {
   }, {})
 }
 
-export function latestPrice(holdingId: string, date: string, prices: PricePoint[]): PricePoint | undefined {
-  return prices.filter(price => price.holdingId === holdingId && price.date <= date)
+export function latestPrice(holdingId: string, date: string, prices: PricePoint[], legs: Leg[] = []): PricePoint | undefined {
+  const tradePoints = legs.filter(leg => leg.holdingId === holdingId && leg.date <= date && leg.unitPrice > 0)
+    .map(leg => ({ holdingId, date: leg.date, price: leg.unitPrice, priceCurrency: leg.priceCurrency }))
+  return [...prices, ...tradePoints].filter(price => price.holdingId === holdingId && price.date <= date)
     .sort((a, b) => b.date.localeCompare(a.date))[0]
 }
 
@@ -54,7 +56,7 @@ export function averageCost(legs: Leg[], holdingId: string, prices: PricePoint[]
         quantities[leg.holdingId] = currentQty - removed
         costs[leg.holdingId] = currentQty > 0 ? currentCost - removed * currentCost / currentQty : currentCost
       } else {
-        const cashFunding = leg.priceCurrency.toUpperCase() === 'USD'
+        const cashFunding = !/cash-usd/i.test(leg.holdingId) && leg.priceCurrency.toUpperCase() === 'USD'
           ? group.find(item => item.direction === 'REMOVE' && /cash-usd/i.test(item.holdingId)) : undefined
         const cashCostPerUnit = cashFunding ? cashAverages[cashFunding.holdingId] ?? 0 : 0
         const amount = leg.qty * leg.unitPrice
@@ -77,7 +79,7 @@ export function realizedProfit(legs: Leg[], periodStart: string, periodEnd: stri
   for (const leg of legs) {
     if (leg.date < periodStart || leg.date > periodEnd) continue
     if (leg.direction === 'ADD' && /^(dividend|interest)$/i.test(leg.category ?? '')) total += toTHB(leg.qty * leg.unitPrice, leg.priceCurrency, leg.date, prices)
-    if (leg.direction === 'REMOVE' && /^(fee|tax)$/i.test(leg.category ?? '')) total -= toTHB(leg.qty * leg.unitPrice, leg.priceCurrency, leg.date, prices)
+    if (leg.direction === 'REMOVE' && /^(fees?|tax)$/i.test(leg.category ?? '')) total -= toTHB(leg.qty * leg.unitPrice, leg.priceCurrency, leg.date, prices)
   }
   for (const group of groups.values()) {
     if (!group.some(leg => leg.date >= periodStart && leg.date <= periodEnd)) continue
@@ -97,7 +99,12 @@ export function unrealized(legs: Leg[], now: string, prices: PricePoint[]): numb
   const holdings = [...new Set(legs.map(leg => leg.holdingId))]
   return holdings.reduce((sum, holdingId) => {
     const qty = balances(legs)[holdingId] ?? 0
-    const price = latestPrice(holdingId, now, prices)
+    if (/cash-thb/i.test(holdingId)) return sum
+    if (/cash-usd/i.test(holdingId)) {
+      const avgCost = averageCost(legs, holdingId, prices)
+      return avgCost > 0 ? sum + toTHB(qty, 'USD', now, prices) - avgCost * qty : sum
+    }
+    const price = latestPrice(holdingId, now, prices, legs)
     if (!price || qty <= 0) return sum
     const basis = averageCost(legs, holdingId, prices) * qty
     return sum + toTHB(qty * price.price, price.priceCurrency, now, prices) - basis

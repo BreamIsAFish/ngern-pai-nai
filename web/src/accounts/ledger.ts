@@ -27,13 +27,29 @@ export function holdingValues(legs: Leg[], holdings: Holding[], prices: Price[],
   const qtyByHolding = balances(legs)
   return holdings.filter(holding => !holding.archived).map(holding => {
     const qty = qtyByHolding[holding.holdingId] ?? 0
-    const quote = latestPrice(holding.holdingId, date, usablePrices)
-    const price = quote?.price ?? (holding.assetClass === 'cash' ? 1 : 0)
-    const value = quote ? toTHB(qty * price, quote.priceCurrency, date, usablePrices)
-      : holding.priceCurrency === 'THB' ? qty * price
-        : holding.assetClass === 'cash' ? toTHB(qty * price, holding.priceCurrency, date, usablePrices) : 0
+    const cashHolding = holding.assetClass === 'cash'
+    const cashThb = cashHolding && holding.priceCurrency.toUpperCase() === 'THB'
+    const quote = cashThb ? undefined : latestPrice(holding.holdingId, date, usablePrices, legs)
     const avgCost = averageCost(legs, holding.holdingId, usablePrices)
+    const price = cashThb ? 1 : quote?.price ?? (cashHolding ? 1 : avgCost)
+    const value = cashThb ? qty : cashHolding && holding.priceCurrency.toUpperCase() === 'USD' ? toTHB(qty, 'USD', date, usablePrices)
+      : quote ? toTHB(qty * price, quote.priceCurrency, date, usablePrices)
+        : qty * avgCost
     const unrealized = value - qty * avgCost
     return { holding, qty, quote, price, value, avgCost, unrealized, percent: qty * avgCost ? unrealized / (qty * avgCost) * 100 : 0 }
   }).filter(item => item.qty > 0)
+}
+
+export function monthValueChange(accountId: string, month: string, holdings: Holding[], legs: Leg[], prices: Price[], today: string) {
+  const [year, monthNumber] = month.split('-').map(Number)
+  const monthStart = `${month}-01`
+  const priorEndDate = new Date(Date.UTC(year, monthNumber - 1, 0)).toISOString().slice(0, 10)
+  const scopedHoldings = accountId === 'all' ? holdings : holdings.filter(holding => holding.accountId === accountId)
+  const scopedIds = new Set(scopedHoldings.map(holding => holding.holdingId))
+  const scopedLegs = legs.filter(leg => scopedIds.has(leg.holdingId))
+  if (!scopedLegs.some(leg => leg.date < monthStart)) return null
+  const priorLegs = scopedLegs.filter(leg => leg.date <= priorEndDate)
+  const currentLegs = scopedLegs.filter(leg => leg.date <= today)
+  const total = (rows: Leg[], asOf: string) => holdingValues(rows, scopedHoldings, prices, asOf).reduce((sum, item) => sum + item.value, 0)
+  return total(currentLegs, today) - total(priorLegs, priorEndDate)
 }

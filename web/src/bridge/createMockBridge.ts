@@ -26,9 +26,10 @@ const demoHoldings: Holding[] = [
 const demoPrices: Price[] = [
   { date: '2026-01-01', holdingId: 'fx-usdthb', price: 35, priceCurrency: 'THB', source: 'manual' },
   { date: '2026-10-01', holdingId: 'fx-usdthb', price: 35, priceCurrency: 'THB', source: 'manual' },
-  { date: '2026-11-20', holdingId: 'fx-usdthb', price: 34.2, priceCurrency: 'THB', source: 'manual' },
+  { date: '2026-11-20', holdingId: 'fx-usdthb', price: 35, priceCurrency: 'THB', source: 'manual' },
   { date: '2026-11-20', holdingId: 'dime-nvda', price: 236, priceCurrency: 'USD', source: 'manual' },
   { date: '2026-11-20', holdingId: 'dime-voo', price: 512, priceCurrency: 'USD', source: 'manual' },
+  { date: '2026-11-20', holdingId: 'gold-bar', price: 66000, priceCurrency: 'THB', source: 'manual' },
 ]
 const demoLegs: Record<string, unknown>[] = [
   { id:'l1',groupId:'g-lunch',date:'2026-11-18',direction:'REMOVE',accountId:'kbank',holdingId:'kbank-cash-thb',qty:120,unitPrice:1,priceCurrency:'THB',category:'Food',note:'Lunch' },
@@ -40,13 +41,17 @@ const demoLegs: Record<string, unknown>[] = [
   { id:'l7',groupId:'g-topup',date:'2026-11-03',direction:'ADD',accountId:'dime',holdingId:'dime-cash-usd',qty:100,unitPrice:35,priceCurrency:'THB' },
   { id:'l8',groupId:'g-nvda',date:'2026-11-04',direction:'REMOVE',accountId:'dime',holdingId:'dime-cash-usd',qty:100,unitPrice:1,priceCurrency:'USD' },
   { id:'l9',groupId:'g-nvda',date:'2026-11-04',direction:'ADD',accountId:'dime',holdingId:'dime-nvda',qty:.5,unitPrice:200,priceCurrency:'USD' },
-  { id:'l10',groupId:'g-nvda',date:'2026-11-04',direction:'REMOVE',accountId:'dime',holdingId:'dime-cash-usd',qty:.15,unitPrice:1,priceCurrency:'USD',category:'Fees' },
-  { id:'l11',groupId:'g-dividend',date:'2026-11-05',direction:'ADD',accountId:'dime',holdingId:'dime-cash-usd',qty:2,unitPrice:1,priceCurrency:'USD',category:'Dividend' },
-  { id:'l12',groupId:'g-dividend',date:'2026-11-05',direction:'REMOVE',accountId:'dime',holdingId:'dime-cash-usd',qty:.3,unitPrice:1,priceCurrency:'USD',category:'Tax' },
+  { id:'l10',groupId:'g-nvda',date:'2026-12-01',direction:'REMOVE',accountId:'dime',holdingId:'dime-cash-usd',qty:.15,unitPrice:1,priceCurrency:'USD',category:'Fees' },
+  { id:'l11',groupId:'g-dividend',date:'2026-12-01',note:'VOO',direction:'ADD',accountId:'dime',holdingId:'dime-cash-usd',qty:2,unitPrice:1,priceCurrency:'USD',category:'Dividend' },
+  { id:'l12',groupId:'g-dividend',date:'2026-12-01',note:'VOO',direction:'REMOVE',accountId:'dime',holdingId:'dime-cash-usd',qty:.3,unitPrice:1,priceCurrency:'USD',category:'Tax' },
   { id:'l13',groupId:'g-gold',date:'2026-11-06',direction:'REMOVE',accountId:'kbank',holdingId:'kbank-cash-thb',qty:2505,unitPrice:1,priceCurrency:'THB' },
   { id:'l14',groupId:'g-gold',date:'2026-11-06',direction:'ADD',accountId:'gold',holdingId:'gold-bar',qty:.04,unitPrice:62625,priceCurrency:'THB' },
-  { id:'l15',groupId:'g-adjust',date:'2026-11-07',direction:'ADD',accountId:'dime',holdingId:'dime-nvda',qty:.01,unitPrice:0,priceCurrency:'USD',category:null },
-  ...Array.from({ length: 5 }, (_, i) => ({ id:`l${16+i}`,groupId:`g-sample-${i}`,date:`2026-11-${String(8+i).padStart(2,'0')}`,direction:'REMOVE',accountId:'kbank',holdingId:'kbank-cash-thb',qty:45+i*10,unitPrice:1,priceCurrency:'THB',category:['Food','Transport','Shopping','Bills','Health'][i] })),
+  { id:'l15',groupId:'g-dime-opening',date:'2026-10-01',direction:'ADD',accountId:'dime',holdingId:'dime-cash-usd',qty:600,unitPrice:35,priceCurrency:'THB',category:null },
+  { id:'l16',groupId:'g-voo',date:'2026-11-08',direction:'REMOVE',accountId:'dime',holdingId:'dime-cash-usd',qty:576,unitPrice:1,priceCurrency:'USD',category:null },
+  { id:'l17',groupId:'g-voo',date:'2026-11-08',direction:'ADD',accountId:'dime',holdingId:'dime-voo',qty:1.2,unitPrice:480,priceCurrency:'USD',category:null },
+  { id:'l18',groupId:'g-dec-adjust',date:'2026-12-01',direction:'ADD',accountId:'kbank',holdingId:'kbank-cash-thb',qty:2500,unitPrice:1,priceCurrency:'THB',category:null },
+  { id:'l19',groupId:'g-dec-adjust-dime',date:'2026-12-01',direction:'ADD',accountId:'dime',holdingId:'dime-cash-usd',qty:20,unitPrice:35,priceCurrency:'THB',category:null },
+  ...Array.from({ length: 5 }, (_, i) => ({ id:`l${20+i}`,groupId:`g-sample-${i}`,date:`2026-11-${String(8+i).padStart(2,'0')}`,direction:'REMOVE',accountId:'kbank',holdingId:'kbank-cash-thb',qty:45+i*10,unitPrice:1,priceCurrency:'THB',category:['Food','Transport','Shopping','Bills','Health'][i] })),
 ]
 
 const iso = new URLSearchParams(window.location.search).has('visual') ? '2026-09-20T12:00:00.000Z' : new Date().toISOString()

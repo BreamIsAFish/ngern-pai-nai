@@ -20,6 +20,18 @@ describe('ledger derived logic', () => {
     expect(transferLabel('cash','us_stock')).toBe('Buy')
     expect(transferLabel('gold','cash')).toBe('Sell')
   })
+  it('uses the latest dated trade leg as a holding price point', () => {
+    const buy = { ...leg('buy', 'ADD', 'gold', 'gold-bar', .04), date: '2026-11-06', unitPrice: 62625 }
+    expect(latestPrice('gold-bar', '2026-11-06', [], [buy])).toMatchObject({ price: 62625, date: '2026-11-06' })
+  })
+  it('keeps dividend cash priced at USD/THB when a group also has tax', () => {
+    const rows: Leg[] = [
+      { ...leg('topup', 'ADD', 'dime', 'dime-cash-usd', 100), groupId: 'topup', unitPrice: 35, priceCurrency: 'THB' },
+      { ...leg('dividend', 'ADD', 'dime', 'dime-cash-usd', 2), groupId: 'dividend', unitPrice: 1, priceCurrency: 'USD' },
+      { ...leg('tax', 'REMOVE', 'dime', 'dime-cash-usd', .3), groupId: 'dividend', unitPrice: 1, priceCurrency: 'USD' },
+    ]
+    expect(averageCost(rows, 'dime-cash-usd', prices)).toBe(35)
+  })
   it('computes average cost and realized and unrealized returns', () => {
     const rows: Leg[] = [{ ...leg('buy','ADD','dime','nvda',1), unitPrice: 200, priceCurrency: 'USD' }, { ...leg('div','ADD','dime','usd-cash',2,'Dividend'), unitPrice: 2, priceCurrency: 'USD' }]
     expect(averageCost(rows,'nvda',prices)).toBe(7000)

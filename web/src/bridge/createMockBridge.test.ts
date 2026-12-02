@@ -48,10 +48,14 @@ describe('account and investment sample data', () => {
     const accounts = await bridge.request('accounts.list', {})
     const holdings = await bridge.request('holdings.list', {})
     const prices = await bridge.request('prices.list', {})
+    const transactions = await bridge.request('transactions.list', { utcMonths: ['2026_10', '2026_11', '2026_12'] })
     expect(accounts.map(item => item.name)).toEqual(['KBank', 'TrueMoney', 'Cash', 'Dime', 'Gold'])
     expect(holdings.map(item => item.holdingId)).toContain('dime-nvda')
     expect(holdings.map(item => item.holdingId)).toContain('gold-bar')
-    expect(prices.filter(item => item.holdingId === 'fx-usdthb').map(item => item.price)).toEqual([35, 35, 34.2])
+    expect(prices.filter(item => item.holdingId === 'fx-usdthb').map(item => item.price)).toEqual([35, 35, 35])
+    expect(prices.find(item => item.holdingId === 'gold-bar' && item.source === 'manual')?.price).toBe(66000)
+    expect(transactions.transactions.filter(item => item.groupId === 'g-nvda' && item.holdingId === 'dime-nvda').map(item => item.qty)).toEqual([0.5])
+    expect(transactions.transactions.filter(item => item.groupId === 'g-voo' && item.holdingId === 'dime-voo').map(item => [item.qty, item.unitPrice])).toEqual([[1.2, 480]])
   })
 
   it('blocks data changes when the mock sheet is ahead of the app', async () => {
