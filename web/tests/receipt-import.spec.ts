@@ -63,5 +63,5 @@ test('saves and displays multiple tags on an entry', async ({ page }) => {
   await form.getByRole('button', { name: 'Save' }).click()
   await page.getByRole('button', { name: 'Home', exact: true }).click()
 
-  await expect(page.locator('.ledger-row').filter({ hasText: '#Trip #Weekend' }).first()).toBeVisible()
+  await expect(page.locator('.account-ledger-row').filter({ hasText: '#Trip #Weekend' }).first()).toBeVisible()
 })

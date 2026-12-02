@@ -24,6 +24,7 @@ const demoHoldings: Holding[] = [
   { holdingId: 'gold-bar', accountId: 'gold', symbol: 'GOLD', name: 'Gold bar', unit: 'baht-weight', priceCurrency: 'THB', assetClass: 'gold', archived: false },
 ]
 const demoPrices: Price[] = [
+  { date: '2026-01-01', holdingId: 'fx-usdthb', price: 35, priceCurrency: 'THB', source: 'manual' },
   { date: '2026-10-01', holdingId: 'fx-usdthb', price: 35, priceCurrency: 'THB', source: 'manual' },
   { date: '2026-11-20', holdingId: 'fx-usdthb', price: 34.2, priceCurrency: 'THB', source: 'manual' },
   { date: '2026-11-20', holdingId: 'dime-nvda', price: 236, priceCurrency: 'USD', source: 'manual' },
@@ -126,7 +127,7 @@ export default function createMockBridge(): BridgeClient {
         case 'sheet.listTabs': result = ['_Metadata','Categories','Tags','Transactions_2026_11','Accounts','Holdings','Prices']; break
         case 'sheet.readWorkbook': result = { sheets: {} }; break
         case 'sheet.writeWorkbook': result = { written: Object.keys((payload as BridgeOperations['sheet.writeWorkbook']['payload']).workbook.sheets) }; break
-        case 'transactions.createGroup': { const group = (payload as BridgeOperations['transactions.createGroup']['payload']).legs; legs = [...legs, ...group]; result = { legs: group }; break }
+        case 'transactions.createGroup': { const group = (payload as BridgeOperations['transactions.createGroup']['payload']).legs.map(leg => ({ id: createRandomId(), ...leg })); legs = [...legs, ...group]; result = { legs: group }; break }
         case 'transactions.updateGroup': { const { groupId, legs: updated } = payload as BridgeOperations['transactions.updateGroup']['payload']; legs = [...legs.filter(leg => leg.groupId !== groupId), ...updated]; result = { legs: updated }; break }
         case 'transactions.deleteGroup': { const { groupId } = payload as BridgeOperations['transactions.deleteGroup']['payload']; legs = legs.filter(leg => leg.groupId !== groupId); result = { groupId }; break }
         case 'accounts.list': result = [...accounts]; break
@@ -166,7 +167,14 @@ export default function createMockBridge(): BridgeClient {
         case 'imports.meowjot': result = { cancelled: false, fileName: 'meowjot-export.csv', sourceRows: 476, imported: 462, duplicates: 9, skippedZeroAmount: 5 }; break
         case 'transactions.list': {
           const months = (payload as BridgeOperations['transactions.list']['payload']).utcMonths
-          result = { transactions: transactions.filter((item) => months.includes(item.date.slice(0, 7).replace('-', '_'))), skippedRows: 0 }
+          const legacy = transactions.filter((item) => months.includes(item.date.slice(0, 7).replace('-', '_')))
+          const grouped = legs.filter((item) => typeof item.date === 'string' && months.includes(String(item.date).slice(0, 7).replace('-', '_'))).map((item) => {
+            const row = item as Record<string, unknown>
+            const amount = Math.max(0.01, Number(row.amount ?? Number(row.qty ?? 0) * Number(row.unitPrice ?? 1)))
+            const category = typeof row.category === 'string' && row.category ? row.category : null
+            return { ...row, amount, type: category === 'Fees' || category === 'Tax' || row.direction === 'REMOVE' ? 'expense' : 'income', category, time: String(row.time ?? '12:00:00'), tag: null, destination: null, transactionNumber: null, source: 'manual', dateInferred: false, createdAt: iso, updatedAt: iso }
+          }) as Transaction[]
+          result = { transactions: [...legacy, ...grouped], skippedRows: 0 }
           break
         }
         case 'transactions.create': {
@@ -176,7 +184,7 @@ export default function createMockBridge(): BridgeClient {
             throw new BridgeRequestError('MOCK_ERROR', 'Could not create transaction.', undefined, operation)
           }
           const id = createRandomId()
-          const transaction = { ...input, id, groupId: id, direction: input.type === 'income' ? 'ADD' as const : 'REMOVE' as const, accountId: 'kbank', holdingId: 'kbank-cash-thb', qty: input.amount, unitPrice: 1, priceCurrency: 'THB', evidenceUrl: null, createdAt: stamp(), updatedAt: stamp() }
+          const transaction = { ...input, id, groupId: id, direction: input.type === 'income' ? 'ADD' as const : 'REMOVE' as const, accountId: input.accountId ?? 'kbank', holdingId: input.holdingId ?? 'kbank-cash-thb', qty: input.qty ?? input.amount, unitPrice: input.unitPrice ?? 1, priceCurrency: input.priceCurrency ?? 'THB', evidenceUrl: null, createdAt: stamp(), updatedAt: stamp() }
           transactions = [transaction, ...transactions]; result = transaction; break
         }
         case 'transactions.update': {

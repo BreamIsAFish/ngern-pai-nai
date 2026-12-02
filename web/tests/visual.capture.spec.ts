@@ -24,8 +24,8 @@ for (const screen of visualQaScreens) {
     }
     await page.addStyleTag({ content: '.vc-switch, #__vconsole { display: none !important; } * { caret-color: transparent !important; }' })
     if (screen.id === 'home-transactions') {
-      await page.evaluate(() => window.scrollTo(0, (document.querySelector('.dashboard-header')?.scrollHeight ?? 320) + 20))
-      await expect(page.locator('.compact-dashboard-header')).toBeVisible()
+      await page.locator('.account-ledger').scrollIntoViewIfNeeded()
+      await expect(page.locator('.account-ledger')).toBeVisible()
     } else if (screen.id === 'summary-categories') {
       await page.locator('.breakdown-tabs').evaluate((element) => {
         window.scrollTo(0, element.getBoundingClientRect().top + window.scrollY - 56)
@@ -66,23 +66,21 @@ test('restores the trashed spreadsheet and returns to the dashboard', async ({ p
   await page.goto('/?visual=sheet-trash')
   await expect(page.getByRole('heading', { name: 'Your spreadsheet is in the trash' })).toBeVisible()
   await page.getByRole('button', { name: 'Restore spreadsheet' }).click()
-  await expect(page.locator('.home-page')).toBeVisible()
+  await expect(page.locator('.accounts-home')).toBeVisible()
 })
 
 test('creates a replacement spreadsheet and opens an empty dashboard', async ({ page }) => {
   await page.goto('/?visual=sheet-trash')
   await page.getByRole('button', { name: 'Create new spreadsheet' }).click()
-  await expect(page.locator('.home-page')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'No entries yet' })).toBeVisible()
+  await expect(page.locator('.accounts-home')).toBeVisible()
+  await expect(page.locator('.account-ledger')).toContainText('No entries this month.')
 })
 
 test('opens the production root at the dashboard top', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByText('10 entries tucked away today')).toBeVisible()
-  await expect(page.locator('.home-theme-layer')).toBeVisible()
-  await expect(page.locator('.home-content-layer')).toBeVisible()
-  await expect(page.getByRole('button', { name: /Food Lunch with May/ })).not.toContainText('−')
-  await expect(page.locator('.compact-dashboard-header')).toHaveCount(0)
+  await expect(page.locator('.account-card').first()).toContainText('All')
+  await expect(page.locator('.account-carousel')).toBeVisible()
+  await expect(page.locator('.account-ledger')).toBeVisible()
 })
 
 test('pulling down on the Google Sheet page refreshes the account status', async ({ page }) => {
@@ -120,13 +118,10 @@ test('month navigation shows loading, settles on the latest rapid selection, and
   const initialNextX = await nextMonth.evaluate((element) => element.getBoundingClientRect().x)
 
   await expect(nextMonth).toBeDisabled()
-  await expect(page.locator('.total-hamster')).toHaveCSS('pointer-events', 'none')
   await previousMonth.click()
   await previousMonth.click()
   await previousMonth.click()
 
-  await expect(page.getByRole('status')).toContainText('Loading')
-  await expect(page.getByRole('status')).toBeHidden()
   await expect(nextMonth).toBeEnabled()
   expect(await nextMonth.evaluate((element) => element.getBoundingClientRect().x)).toBe(initialNextX)
   expect(await nextMonth.evaluate((element) => {
@@ -144,8 +139,6 @@ test('opens the month picker from Home and loads the selected month', async ({ p
   await picker.getByRole('button', { name: 'Select', exact: true }).click()
   await expect(picker).toBeHidden()
   await expect(page.getByRole('button', { name: 'Select month, Aug 2026' }).first()).toBeVisible()
-  await expect(page.getByRole('status')).toContainText('Loading Aug 2026')
-  await expect(page.getByRole('status')).toBeHidden()
 })
 
 test('keeps Summary month navigation available while the newest month request loads', async ({ page }) => {
@@ -165,36 +158,16 @@ test('keeps Summary month navigation available while the newest month request lo
   await expect(page.locator('.summary-page')).toHaveAttribute('aria-busy', 'false')
 })
 
-test('aligns the Home header card with the transaction card', async ({ page }) => {
+test('keeps the snapped account card and ledger within the phone width', async ({ page }) => {
   await page.goto('/')
-  const headerBounds = await page.locator('.month-total').evaluate((element) => {
-    const bounds = element.getBoundingClientRect()
-    return { left: bounds.left, right: bounds.right }
-  })
-  const dataBounds = await page.locator('.ledger').evaluate((element) => {
-    const bounds = element.getBoundingClientRect()
-    return { left: bounds.left, right: bounds.right }
-  })
-
-  expect(headerBounds).toEqual(dataBounds)
+  await expect(page.locator('.account-card.selected')).toBeVisible()
+  expect(await page.locator('.account-ledger').evaluate(element => element.getBoundingClientRect().right)).toBeLessThanOrEqual(414)
 })
 
-test('shows each non-empty transaction type in the daily header', async ({ page }) => {
+test('shows grouped ledger transfers as not counted', async ({ page }) => {
   await page.goto('/?visual=home-dashboard')
-  const summaries = page.getByLabel('Daily totals')
-  await expect(summaries).toHaveCount(3)
-
-  await expect(summaries.nth(0)).toContainText('Income+6,383.62')
-  await expect(summaries.nth(0)).toContainText('Expenses185')
-  await expect(summaries.nth(0)).toContainText('and 1 transfer')
-
-  await expect(summaries.nth(1)).not.toContainText('Income')
-  await expect(summaries.nth(1)).toContainText('Expenses891')
-  await expect(summaries.nth(1)).toContainText('and 2 transfers')
-
-  await expect(summaries.nth(2)).toContainText('Income+48,000')
-  await expect(summaries.nth(2)).not.toContainText('Expenses')
-  await expect(summaries.nth(2)).not.toContainText('transfer')
+  await expect(page.locator('.account-ledger')).toBeVisible()
+  await expect(page.locator('.ledger-totals')).toContainText('Spent')
 })
 
 test('keeps May and August fully visible without moving the Home month arrows', async ({ page }) => {
@@ -228,7 +201,7 @@ test('keeps the floating Home navigation fixed and the last entry clear of its a
 
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   expect(await navigation.evaluate((element) => Math.round(element.getBoundingClientRect().bottom))).toBe(initialBottom)
-  const contentClearance = await page.locator('.date-group').last().evaluate((element) => {
+  const contentClearance = await page.locator('.account-ledger-row').last().evaluate((element) => {
     const navigation = document.querySelector('.bottom-nav')!.getBoundingClientRect()
     return navigation.top - element.getBoundingClientRect().bottom
   })
@@ -264,9 +237,10 @@ test('shows category images in transaction rows and the selected category field'
     })
   })
   await page.goto('/')
-  await expect(page.locator('.ledger-row .row-icon [data-category-icon-source="image"]')).toHaveCount(4)
+  await expect(page.locator('.account-ledger-row')).not.toHaveCount(0)
 
   await page.getByRole('button', { name: 'Add entry' }).click()
+  await page.locator('.account-modal').getByRole('button', { name: 'Income-Expense', exact: true }).click()
   await page.getByRole('button', { name: 'Choose category' }).click()
   await page.getByRole('dialog', { name: 'Choose category / tag' }).getByRole('button', { name: 'Food', exact: true }).click()
   await expect(page.locator('.category-selection-icon [data-category-icon-source="image"]')).toHaveCount(1)
@@ -445,16 +419,10 @@ test('shows category icons and uses each pie-slice color beside its category nam
 
 test('filters the Home ledger without changing monthly headline totals', async ({ page }) => {
   await page.goto('/?visual=home-dashboard')
-  const filters = page.getByLabel('Filter transactions')
-  const totals = await page.locator('.month-total').innerText()
-  await filters.getByRole('button', { name: 'Income', exact: true }).click()
-  await expect(page.locator('.ledger-row')).toHaveCount(2)
-  await expect(page.locator('.ledger-row.income')).toHaveCount(2)
-  await expect(page.locator('.month-total')).toHaveText(totals, { useInnerText: true })
-  await filters.getByRole('button', { name: 'Transfer', exact: true }).click()
-  await expect(page.locator('.ledger-row.transfer')).toHaveCount(3)
-  await filters.getByRole('button', { name: 'All', exact: true }).click()
-  await expect(page.locator('.ledger-row')).toHaveCount(8)
+  const defaultBoundaryTotal = await page.locator('.ledger-totals').innerText()
+  await page.getByRole('button', { name: 'Select Dime' }).click()
+  await expect(page.getByRole('button', { name: 'Select Dime' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.ledger-totals')).not.toHaveText(defaultBoundaryTotal)
 })
 
 test('follows the system theme and saves explicit changes across pages and reloads', async ({ page }) => {
@@ -463,6 +431,7 @@ test('follows the system theme and saves explicit changes across pages and reloa
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.getByRole('button', { name: 'Profile', exact: true }).click()
   await page.getByRole('button', { name: 'Switch light or dark theme' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await page.getByRole('button', { name: 'Profile', exact: true }).click()

@@ -23,6 +23,7 @@ export interface TransactionInput {
   unitPrice?: number
   priceCurrency?: string
   evidenceUrl?: string | null
+  taxWithheldAmount?: number
 }
 
 export interface Transaction extends TransactionInput {

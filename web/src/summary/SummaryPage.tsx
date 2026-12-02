@@ -19,6 +19,7 @@ interface Props {
   loading: boolean
   month: string
   transactions: Transaction[]
+  readOnly?: boolean
   onAdd(): void
   onScanReceipt(): void
   onOpenProfile(): void
@@ -30,7 +31,7 @@ interface Props {
 const money = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 const palette = ['var(--chart-color-1)', 'var(--chart-color-2)', 'var(--chart-color-3)', 'var(--chart-color-4)', 'var(--chart-color-5)']
 
-export default function SummaryPage({ categories, initialView = 'chart', latestMonth, loading, month, monthPickerOpenInitially = false, transactions, onAdd, onScanReceipt, onOpenProfile, onBack, onChangeMonth, onEdit }: Props) {
+export default function SummaryPage({ categories, initialView = 'chart', latestMonth, loading, month, monthPickerOpenInitially = false, transactions, readOnly = false, onAdd, onScanReceipt, onOpenProfile, onBack, onChangeMonth, onEdit }: Props) {
   const [type, setType] = useState<TransactionType>('expense')
   const [breakdown, setBreakdown] = useState<Breakdown>('category')
   const [drillName, setDrillName] = useState<string | null>(null)
@@ -102,7 +103,7 @@ export default function SummaryPage({ categories, initialView = 'chart', latestM
       {groups.length > 0 && <div className="summary-tip"><Hamster pose="sleep" size={60} /><p>{groups[0].name} is {selectedTotal ? Math.round(groups[0].amount / selectedTotal * 100) : 0}% of your {type === 'expense' ? 'spending' : type === 'income' ? 'income' : 'transfers'} this month.</p></div>}
     </section>
     </>}
-    <BottomNav active="summary" onHome={onBack} onSummary={() => { setDrillName(null); window.scrollTo(0, 0) }} onAdd={onAdd} onScanReceipt={onScanReceipt} onProfile={onOpenProfile} />
+    <BottomNav active="summary" readOnly={readOnly} onHome={onBack} onSummary={() => { setDrillName(null); window.scrollTo(0, 0) }} onAdd={onAdd} onScanReceipt={onScanReceipt} onProfile={onOpenProfile} />
     {monthPickerOpen && <MonthPickerDialog latestMonth={latestMonth} month={month} onCancel={() => setMonthPickerOpen(false)} onSelect={(value) => { setMonthPickerOpen(false); onChangeMonth(value) }} />}
   </main>
 }

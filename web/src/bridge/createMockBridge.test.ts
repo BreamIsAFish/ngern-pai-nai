@@ -51,7 +51,7 @@ describe('account and investment sample data', () => {
     expect(accounts.map(item => item.name)).toEqual(['KBank', 'TrueMoney', 'Cash', 'Dime', 'Gold'])
     expect(holdings.map(item => item.holdingId)).toContain('dime-nvda')
     expect(holdings.map(item => item.holdingId)).toContain('gold-bar')
-    expect(prices.filter(item => item.holdingId === 'fx-usdthb').map(item => item.price)).toEqual([35, 34.2])
+    expect(prices.filter(item => item.holdingId === 'fx-usdthb').map(item => item.price)).toEqual([35, 35, 34.2])
   })
 
   it('blocks data changes when the mock sheet is ahead of the app', async () => {
