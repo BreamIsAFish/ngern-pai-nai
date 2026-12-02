@@ -10,7 +10,14 @@ export interface AppStatus {
   spreadsheetTrashed?: boolean
   spreadsheetUrl?: string
   schemaResetRequired?: boolean
+  readOnly?: boolean
+  sheetSchemaVersion?: number
 }
+
+export interface Account { accountId: string; name: string; baseCurrency: string; inDefaultBoundary: boolean; order: number; archived: boolean }
+export interface Holding { holdingId: string; accountId: string | null; symbol: string; name: string; unit: string; priceCurrency: string; assetClass: string; archived: boolean }
+export interface Price { date: string; holdingId: string; price: number; priceCurrency: string; source: 'trade' | 'manual' }
+export interface WorkbookSnapshot { sheets: Record<string, string[][]> }
 
 export interface AiStatus {
   provider: 'openai' | 'google_ai_studio'
@@ -65,6 +72,14 @@ export interface BridgeOperations {
   'sheet.restore': { payload: Record<string, never>; result: AppStatus }
   'sheet.createReplacement': { payload: Record<string, never>; result: AppStatus }
   'sheet.resetTransactions': { payload: Record<string, never>; result: AppStatus }
+  'schema.getInfo': { payload: Record<string, never>; result: { version: number | null; latest: number; locked: boolean; lockedAt?: string; lockToken?: string } }
+  'schema.acquireLock': { payload: Record<string, never>; result: { acquired: boolean; lockToken?: string; lockedAt?: string } }
+  'schema.releaseLock': { payload: { lockToken: string }; result: { released: boolean } }
+  'schema.setVersion': { payload: { version: number }; result: { version: number } }
+  'sheet.backupCopy': { payload: { from: number; to: number }; result: { url: string } }
+  'sheet.readWorkbook': { payload: { sheetNames: string[] }; result: WorkbookSnapshot }
+  'sheet.writeWorkbook': { payload: { workbook: WorkbookSnapshot }; result: { written: string[] } }
+  'sheet.listTabs': { payload: Record<string, never>; result: string[] }
   'ai.getStatus': { payload: Record<string, never>; result: AiStatus }
   'ai.openSettings': { payload: Record<string, never>; result: AiStatus }
   'receipts.acceptPrivacy': { payload: Record<string, never>; result: { accepted: boolean } }
@@ -81,6 +96,17 @@ export interface BridgeOperations {
     result: Transaction
   }
   'transactions.delete': { payload: { id: string; utcMonth: string }; result: { id: string } }
+  'transactions.createGroup': { payload: { legs: Record<string, unknown>[] }; result: { legs: Record<string, unknown>[] } }
+  'transactions.updateGroup': { payload: { groupId: string; legs: Record<string, unknown>[] }; result: { legs: Record<string, unknown>[] } }
+  'transactions.deleteGroup': { payload: { groupId: string }; result: { groupId: string } }
+  'accounts.list': { payload: Record<string, never>; result: Account[] }
+  'accounts.create': { payload: { account: Omit<Account, 'accountId'> & { accountId?: string } }; result: Account }
+  'accounts.update': { payload: { accountId: string; account: Partial<Account> }; result: Account }
+  'holdings.list': { payload: Record<string, never>; result: Holding[] }
+  'holdings.create': { payload: { holding: Omit<Holding, 'holdingId'> & { holdingId?: string } }; result: Holding }
+  'holdings.update': { payload: { holdingId: string; holding: Partial<Holding> }; result: Holding }
+  'prices.list': { payload: { holdingIds?: string[] }; result: Price[] }
+  'prices.append': { payload: { prices: Price[] }; result: { appended: number } }
   'categories.list': { payload: Record<string, never>; result: Category[] }
   'categories.create': { payload: { category: CategoryInput }; result: Category }
   'categories.update': { payload: { id: string; category: CategoryInput }; result: Category }

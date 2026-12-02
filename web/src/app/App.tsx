@@ -23,6 +23,7 @@ import mapTransaction from '../transactions/model'
 import TransactionForm from '../transactions/TransactionForm'
 import { localDateValue, transactionLocalMonth, utcMonthForTransaction, utcMonthsForLocalMonth } from '../transactions/time'
 import LoadingScreen from '../ui/LoadingScreen'
+import { rollbackTo, runMigrations } from '../schema/runMigrations'
 import ErrorToast from '../ui/ErrorToast'
 import errorDetails, { type ErrorDetails } from '../ui/errorDetails'
 import { currentVisualState } from '../visual-qa/screens'
@@ -50,6 +51,7 @@ export default function App() {
   const [monthLoading, setMonthLoading] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [upgrading, setUpgrading] = useState(false)
   const [error, setErrorDetails] = useState<ErrorDetails>()
   const setError = useCallback((caught?: unknown, fallback?: string) => {
     setErrorDetails(caught === undefined && fallback === undefined ? undefined : errorDetails(caught, fallback))
@@ -80,7 +82,7 @@ export default function App() {
     setTransactions(await fetchTransactions(utcMonthsForLocalMonth(value)))
   }, [fetchTransactions])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ skipMigrations = false }: { skipMigrations?: boolean } = {}) => {
     setLoading(true)
     setError(undefined)
     try {
@@ -88,7 +90,21 @@ export default function App() {
       if (interrupted.completed > 0) setNotice(`เพิ่มรายการจากใบเสร็จก่อนแอปปิดสำเร็จ ${interrupted.completed} รายการ`)
       setAiStatus(await bridge.request('ai.getStatus', {}))
       let nextStatus = await bridge.request('app.getStatus', {})
-      if (nextStatus.signedIn) nextStatus = await bridge.request('sheet.bootstrap', {})
+      if (nextStatus.signedIn) {
+        nextStatus = await bridge.request('sheet.bootstrap', {})
+        setStatus(nextStatus)
+        if (nextStatus.sheetReady && !nextStatus.readOnly && !skipMigrations) {
+          setUpgrading(true)
+          try {
+            const result = await runMigrations()
+            if (result.upgraded) {
+              const info = await bridge.request('schema.getInfo', {})
+              nextStatus = { ...nextStatus, sheetSchemaVersion: info.version ?? undefined, readOnly: info.version != null && info.version > info.latest }
+              if (result.reports.length) setNotice(`Migration review: ${result.reports.join(' · ')}`)
+            }
+          } finally { setUpgrading(false) }
+        }
+      }
       setStatus(nextStatus)
       if (nextStatus.signedIn && nextStatus.sheetReady && !nextStatus.schemaResetRequired) {
         const [rows, categoryRows, tagRows] = await Promise.all([
@@ -275,6 +291,14 @@ export default function App() {
     } finally { setBusy(false) }
   }
 
+  const rollbackSchema = async () => {
+    setBusy(true); setError(undefined)
+    try { await rollbackTo(3, true); await load({ skipMigrations: true }) }
+    catch (caught) { setError(caught, 'Could not roll back the sheet.') }
+    finally { setBusy(false) }
+  }
+
+  if (upgrading) return <div className="schema-upgrading" role="status">Upgrading your sheet…</div>
   if (loading) return <LoadingScreen />
   if (status?.signedIn && status.spreadsheetTrashed) return <SpreadsheetRecoveryPage busy={busy} error={error?.message} onCreateNew={() => void recoverSpreadsheet('sheet.createReplacement')} onRestore={() => void recoverSpreadsheet('sheet.restore')} spreadsheetUrl={status.spreadsheetUrl} />
   if (status?.signedIn && status.schemaResetRequired) return <SchemaResetPage busy={busy} error={error?.message} onConfirm={() => void resetTransactions()} />
@@ -285,10 +309,13 @@ export default function App() {
   const entryType = visualState === 'add-income' ? 'income' : visualState === 'add-transfer' ? 'transfer' : 'expense'
   return (
     <div className={`phone-canvas screen-${screen}`} data-visual-ready="true">
+      {status.spreadsheetName && status.spreadsheetName !== 'NgernPaiNai_data' && <div className="test-sheet-badge" role="status">TEST DATA: {status.spreadsheetName}</div>}
+      {status.readOnly && <div className="schema-readonly-banner" role="alert">This sheet was created with schema v{status.sheetSchemaVersion}. Update the app to make changes.</div>}
+      {!status.readOnly && status.sheetSchemaVersion != null && status.sheetSchemaVersion < 4 && <div className="schema-readonly-banner" role="alert">Sheet upgrade is incomplete. Reopen the app to retry before making changes.</div>}
       {error && <ErrorToast error={error} onDismiss={() => setError(undefined)} />}
       {notice && <button className="toast notice" onClick={() => setNotice(undefined)} type="button">{notice}<span>Dismiss</span></button>}
       {screen === 'home' && <DashboardPage categories={categories} latestMonth={localDateValue().slice(0, 7)} loading={monthLoading} month={month} monthPickerOpenInitially={visualState === 'home-month-picker'} onAdd={() => setEditing(null)} onChangeMonth={changeMonth} onEdit={editTransaction} onOpenProfile={() => setScreen('profile')} onOpenSearch={() => setScreen('search')} onOpenSummary={() => setScreen('summary')} onRefresh={() => void refresh()} onScanReceipt={() => setReceiptSourceOpen(true)} refreshing={refreshing} showCoach={!visualState || visualState === 'home-dashboard' || visualState === 'home-month-picker'} transactions={visibleTransactions} />}
-      {screen === 'profile' && <SettingsPage onSummary={() => setScreen('summary')} onAdd={() => setEditing(null)} onScanReceipt={() => setReceiptSourceOpen(true)} aiStatus={aiStatus} busy={busy} onDisconnect={() => void disconnect()} onHome={() => setScreen('home')} onImportMeowJot={() => { setMeowJotImportResult(undefined); setScreen('meowjot-import') }} onManageAi={() => void manageAi()} onManageSheet={() => setScreen('sheet')} onManageCategories={() => setScreen('categories')} onManageTags={() => { setTagManagerAdding(false); setScreen('tags') }} status={status} />}
+      {screen === 'profile' && <SettingsPage onSummary={() => setScreen('summary')} onAdd={() => setEditing(null)} onScanReceipt={() => setReceiptSourceOpen(true)} aiStatus={aiStatus} busy={busy} onDisconnect={() => void disconnect()} onHome={() => setScreen('home')} onImportMeowJot={() => { setMeowJotImportResult(undefined); setScreen('meowjot-import') }} onManageAi={() => void manageAi()} onManageSheet={() => setScreen('sheet')} onManageCategories={() => setScreen('categories')} onManageTags={() => { setTagManagerAdding(false); setScreen('tags') }} onRollback={() => void rollbackSchema()} status={status} />}
       {screen === 'sheet' && <GoogleSheetPage onBack={() => setScreen('profile')} onRefresh={() => void refreshSheetAccount()} refreshing={refreshing} status={status} />}
       {screen === 'meowjot-import' && <MeowJotImportPage busy={busy} onBack={() => setScreen('profile')} onImport={() => void importMeowJot()} result={meowJotImportResult} />}
       {screen === 'summary' && <SummaryPage onOpenProfile={() => setScreen('profile')} onAdd={() => setEditing(null)} onScanReceipt={() => setReceiptSourceOpen(true)} categories={categories} initialView={visualState === 'summary-categories' ? 'list' : 'chart'} latestMonth={localDateValue().slice(0, 7)} loading={monthLoading} month={month} monthPickerOpenInitially={visualState === 'summary-month-picker'} onBack={() => setScreen('home')} onChangeMonth={changeMonth} onEdit={editTransaction} transactions={transactions} />}

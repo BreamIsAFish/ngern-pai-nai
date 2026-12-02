@@ -22,12 +22,17 @@ class SheetsGateway {
        _store = store,
        _uuid = uuid;
 
-  static const spreadsheetName = 'NgernPaiNai_data';
+  static const defaultSpreadsheetName = 'NgernPaiNai_data';
+  static const spreadsheetName = String.fromEnvironment(
+    'SPREADSHEET_NAME',
+    defaultValue: defaultSpreadsheetName,
+  );
   static const categoriesSheet = 'Categories';
   static const tagsSheet = 'Tags';
   static const metadataSheet = '_Metadata';
-  static const schemaVersion = '3';
-  static const transactionHeaders = [
+  static const latestSchemaVersion = 4;
+  static const schemaVersion = '$latestSchemaVersion';
+  static const legacyTransactionHeaders = [
     'id',
     'date',
     'time',
@@ -43,6 +48,17 @@ class SheetsGateway {
     'created_at',
     'updated_at',
   ];
+  static const transactionHeaders = [
+    ...legacyTransactionHeaders,
+    'group_id',
+    'direction',
+    'account_id',
+    'holding_id',
+    'qty',
+    'unit_price',
+    'price_currency',
+    'evidence_url',
+  ];
   static const categoryHeaders = [
     'id',
     'name',
@@ -53,6 +69,31 @@ class SheetsGateway {
     'updated_at',
   ];
   static const tagHeaders = ['id', 'name', 'created_at', 'updated_at'];
+  static const accountHeaders = [
+    'account_id',
+    'name',
+    'base_currency',
+    'in_default_boundary',
+    'order',
+    'archived',
+  ];
+  static const holdingHeaders = [
+    'holding_id',
+    'account_id',
+    'symbol',
+    'name',
+    'unit',
+    'price_currency',
+    'asset_class',
+    'archived',
+  ];
+  static const priceHeaders = [
+    'date',
+    'holding_id',
+    'price',
+    'price_currency',
+    'source',
+  ];
 
   final GoogleAuthService _auth;
   final SpreadsheetStore _store;
@@ -60,13 +101,603 @@ class SheetsGateway {
   Future<void> _receiptWriteTail = Future<void>.value();
 
   Future<bool> hasStoredSpreadsheet(String accountId) async =>
-      await _store.read(accountId) != null;
+      await _store.read(accountId, spreadsheetName: spreadsheetName) != null;
 
   Future<String?> storedSpreadsheetId(String accountId) =>
-      _store.read(accountId);
+      _store.read(accountId, spreadsheetName: spreadsheetName);
 
   static String spreadsheetUrl(String spreadsheetId) =>
       'https://docs.google.com/spreadsheets/d/$spreadsheetId/edit';
+
+  Future<Map<String, Object?>> schemaInfo() async {
+    final id = await _requireSpreadsheetId();
+    final client = await _auth.authenticatedClient();
+    try {
+      final api = sheets.SheetsApi(client);
+      final spreadsheet = await api.spreadsheets.get(id);
+      if (!(spreadsheet.sheets?.any(
+            (sheet) => sheet.properties?.title == metadataSheet,
+          ) ??
+          false)) {
+        return {
+          'version': null,
+          'latest': int.parse(schemaVersion),
+          'locked': false,
+        };
+      }
+      final values = await api.spreadsheets.values.get(
+        id,
+        '$metadataSheet!A:B',
+      );
+      final metadata = <String, String>{};
+      String? activeLockAt;
+      String? activeLockToken;
+      for (final row in values.values ?? const <List<Object?>>[]) {
+        if (row.length < 2) continue;
+        final key = row[0].toString();
+        final value = row[1].toString();
+        if (key == 'migration_lock' && value.isNotEmpty) {
+          final parts = value.split('|');
+          final parsed = DateTime.tryParse(parts.first)?.toUtc();
+          if (parsed != null &&
+              DateTime.now().toUtc().difference(parsed) <
+                  const Duration(minutes: 10)) {
+            activeLockAt ??= parsed.toIso8601String();
+            activeLockToken ??= parts.length > 1 ? parts[1] : null;
+          }
+        }
+        metadata[key] = value;
+      }
+      final locked = activeLockAt != null;
+      return {
+        'version': int.tryParse(metadata['schema_version'] ?? ''),
+        'latest': int.parse(schemaVersion),
+        'locked': locked,
+        if (locked) 'lockedAt': activeLockAt,
+        if (activeLockToken != null) 'lockToken': activeLockToken,
+      };
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<Map<String, Object?>> acquireSchemaLock() async {
+    final info = await schemaInfo();
+    if (info['locked'] == true) return {'acquired': false};
+    final token = _uuid.v4();
+    final stamp = DateTime.now().toUtc().toIso8601String();
+    final id = await _requireSpreadsheetId();
+    final client = await _auth.authenticatedClient();
+    try {
+      await sheets.SheetsApi(client).spreadsheets.values.append(
+        sheets.ValueRange(
+          values: [
+            ['migration_lock', '$stamp|$token'],
+          ],
+        ),
+        id,
+        '$metadataSheet!A:B',
+        valueInputOption: 'RAW',
+        insertDataOption: 'INSERT_ROWS',
+      );
+    } finally {
+      client.close();
+    }
+    final verify = await schemaInfo();
+    if (verify['lockToken'] == token) {
+      return {'acquired': true, 'lockToken': token, 'lockedAt': stamp};
+    }
+    await _releaseSchemaLockRow(token);
+    return {'acquired': false};
+  }
+
+  Future<void> releaseSchemaLock(String token) => _releaseSchemaLockRow(token);
+
+  Future<void> _releaseSchemaLockRow(String token) async {
+    final id = await _requireSpreadsheetId();
+    final client = await _auth.authenticatedClient();
+    try {
+      final api = sheets.SheetsApi(client);
+      final rows =
+          (await api.spreadsheets.values.get(
+            id,
+            '$metadataSheet!A:B',
+          )).values ??
+          const <List<Object?>>[];
+      final index = rows.indexWhere(
+        (row) =>
+            row.length > 1 &&
+            row[0].toString() == 'migration_lock' &&
+            row[1].toString().endsWith('|$token'),
+      );
+      if (index >= 0) {
+        await api.spreadsheets.values.update(
+          sheets.ValueRange(
+            values: [
+              ['migration_lock', ''],
+            ],
+          ),
+          id,
+          '$metadataSheet!A${index + 1}:B${index + 1}',
+          valueInputOption: 'RAW',
+        );
+      }
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> setSchemaVersion(int version) async {
+    if (version < 0 || version > int.parse(schemaVersion)) {
+      throw const FormatException('Invalid schema version.');
+    }
+    await _writeMetadataValue('schema_version', '$version');
+  }
+
+  Future<void> _writeMetadataValue(String key, String value) async {
+    final id = await _requireSpreadsheetId();
+    final client = await _auth.authenticatedClient();
+    try {
+      final api = sheets.SheetsApi(client);
+      final rows =
+          (await api.spreadsheets.values.get(
+            id,
+            '$metadataSheet!A:B',
+          )).values ??
+          const <List<Object?>>[];
+      final index = rows.indexWhere(
+        (row) => row.isNotEmpty && row[0].toString() == key,
+      );
+      final rowNumber = index >= 0 ? index + 1 : rows.length + 1;
+      await api.spreadsheets.values.update(
+        sheets.ValueRange(
+          values: [
+            [key, value],
+          ],
+        ),
+        id,
+        '$metadataSheet!A$rowNumber:B$rowNumber',
+        valueInputOption: 'RAW',
+      );
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<String> backupCopy(int from, int to) async {
+    final id = await _requireSpreadsheetId();
+    final client = await _auth.authenticatedClient();
+    try {
+      final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(
+        ':',
+        '-',
+      );
+      final file = await drive.DriveApi(client).files.copy(
+        drive.File(name: '$spreadsheetName backup before v$from→v$to $stamp'),
+        id,
+        $fields: 'id,name,webViewLink',
+      );
+      return file.webViewLink ?? spreadsheetUrl(file.id ?? id);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<Map<String, List<List<String>>>> readWorkbook(
+    List<String> names,
+  ) async {
+    final id = await _requireSpreadsheetId();
+    final client = await _auth.authenticatedClient();
+    try {
+      final api = sheets.SheetsApi(client);
+      final result = <String, List<List<String>>>{};
+      for (final name in names) {
+        final rows =
+            (await api.spreadsheets.values.get(
+              id,
+              "'${name.replaceAll("'", "''")}'!A:ZZ",
+            )).values ??
+            const <List<Object?>>[];
+        result[name] = rows
+            .map((row) => row.map((cell) => cell?.toString() ?? '').toList())
+            .toList();
+      }
+      return result;
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<List<String>> listTabs() async {
+    final id = await _requireSpreadsheetId();
+    final client = await _auth.authenticatedClient();
+    try {
+      final spreadsheet = await sheets.SheetsApi(client).spreadsheets.get(id);
+      return spreadsheet.sheets
+              ?.map((sheet) => sheet.properties?.title)
+              .whereType<String>()
+              .toList() ??
+          <String>[];
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> writeWorkbook(Map<String, List<List<String>>> workbook) async {
+    final id = await _requireSpreadsheetId();
+    final client = await _auth.authenticatedClient();
+    try {
+      final api = sheets.SheetsApi(client);
+      final spreadsheet = await api.spreadsheets.get(id);
+      final titles =
+          spreadsheet.sheets
+              ?.map((s) => s.properties?.title)
+              .whereType<String>()
+              .toSet() ??
+          <String>{};
+      for (final entry in workbook.entries) {
+        if (!titles.contains(entry.key)) await _addSheet(api, id, entry.key);
+        final range = "'${entry.key.replaceAll("'", "''")}'!A:ZZ";
+        await api.spreadsheets.values.clear(
+          sheets.ClearValuesRequest(),
+          id,
+          range,
+        );
+        if (entry.value.isNotEmpty) {
+          await api.spreadsheets.values.update(
+            sheets.ValueRange(values: entry.value),
+            id,
+            range,
+            valueInputOption: 'RAW',
+          );
+        }
+      }
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> listAccounts() =>
+      _listTable('Accounts', accountHeaders);
+  Future<List<Map<String, dynamic>>> listHoldings() =>
+      _listTable('Holdings', holdingHeaders);
+  Future<List<Map<String, dynamic>>> listPrices({
+    List<String>? holdingIds,
+  }) async {
+    final rows = await _listTable('Prices', priceHeaders);
+    return rows
+        .where(
+          (row) => holdingIds == null || holdingIds.contains(row['holding_id']),
+        )
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> createAccount(Map<String, dynamic> input) async {
+    final row = Map<String, dynamic>.from(input);
+    row['accountId'] ??= (row['name']?.toString() ?? 'account')
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-|-$'), '');
+    final mapped = <String, Object?>{
+      'account_id': row['accountId'],
+      'name': row['name'],
+      'base_currency': row['baseCurrency'],
+      'in_default_boundary': row['inDefaultBoundary'] == true
+          ? 'TRUE'
+          : 'FALSE',
+      'order': row['order'] ?? 0,
+      'archived': row['archived'] == true ? 'TRUE' : 'FALSE',
+    };
+    await _appendTable('Accounts', accountHeaders, mapped);
+    return {...row, 'accountId': row['accountId']};
+  }
+
+  Future<Map<String, dynamic>> updateAccount(
+    String id,
+    Map<String, dynamic> input,
+  ) => _updateTable('Accounts', accountHeaders, 'account_id', id, {
+    if (input.containsKey('name')) 'name': input['name'],
+    if (input.containsKey('baseCurrency'))
+      'base_currency': input['baseCurrency'],
+    if (input.containsKey('inDefaultBoundary'))
+      'in_default_boundary': input['inDefaultBoundary'] == true
+          ? 'TRUE'
+          : 'FALSE',
+    if (input.containsKey('order')) 'order': input['order'],
+    if (input.containsKey('archived'))
+      'archived': input['archived'] == true ? 'TRUE' : 'FALSE',
+  });
+
+  Future<Map<String, dynamic>> createHolding(Map<String, dynamic> input) async {
+    final row = Map<String, dynamic>.from(input);
+    row['holdingId'] ??=
+        '${row['accountId'] ?? 'global'}-${row['symbol'] ?? row['name']}'
+            .toString()
+            .toLowerCase()
+            .replaceAll(RegExp(r'[^a-z0-9]+'), '-');
+    await _appendTable('Holdings', holdingHeaders, {
+      'holding_id': row['holdingId'],
+      'account_id': row['accountId'] ?? '',
+      'symbol': row['symbol'],
+      'name': row['name'],
+      'unit': row['unit'] ?? '',
+      'price_currency': row['priceCurrency'],
+      'asset_class': row['assetClass'],
+      'archived': row['archived'] == true ? 'TRUE' : 'FALSE',
+    });
+    return row;
+  }
+
+  Future<Map<String, dynamic>> updateHolding(
+    String id,
+    Map<String, dynamic> input,
+  ) => _updateTable('Holdings', holdingHeaders, 'holding_id', id, {
+    if (input.containsKey('accountId')) 'account_id': input['accountId'],
+    if (input.containsKey('symbol')) 'symbol': input['symbol'],
+    if (input.containsKey('name')) 'name': input['name'],
+    if (input.containsKey('unit')) 'unit': input['unit'],
+    if (input.containsKey('priceCurrency'))
+      'price_currency': input['priceCurrency'],
+    if (input.containsKey('assetClass')) 'asset_class': input['assetClass'],
+    if (input.containsKey('archived'))
+      'archived': input['archived'] == true ? 'TRUE' : 'FALSE',
+  });
+
+  Future<int> appendPrices(List<Map<String, dynamic>> input) async {
+    if (input.isEmpty) return 0;
+    final rows = input
+        .map(
+          (row) => [
+            row['date'],
+            row['holdingId'],
+            row['price'],
+            row['priceCurrency'],
+            row['source'] ?? 'manual',
+          ],
+        )
+        .toList();
+    await _appendRows('Prices', priceHeaders, rows);
+    return rows.length;
+  }
+
+  Future<List<Map<String, dynamic>>> createTransactionGroup(
+    List<Map<String, dynamic>> legs,
+  ) async => _writeTransactionGroup(legs);
+  Future<List<Map<String, dynamic>>> updateTransactionGroup(
+    String groupId,
+    List<Map<String, dynamic>> legs,
+  ) async => _writeTransactionGroup(legs, replaceGroupId: groupId);
+  Future<void> deleteTransactionGroup(String groupId) async {
+    await _writeTransactionGroup(const [], replaceGroupId: groupId);
+  }
+
+  Future<List<Map<String, dynamic>>> _writeTransactionGroup(
+    List<Map<String, dynamic>> legs, {
+    String? replaceGroupId,
+  }) async {
+    if (legs.isEmpty && replaceGroupId == null) {
+      throw const FormatException(
+        'A transaction group needs at least one leg.',
+      );
+    }
+    final spreadsheetId = await _requireSpreadsheetId();
+    final client = await _auth.authenticatedClient();
+    try {
+      final api = sheets.SheetsApi(client);
+      final spreadsheet = await api.spreadsheets.get(spreadsheetId);
+      final titles =
+          spreadsheet.sheets
+              ?.map((sheet) => sheet.properties?.title)
+              .whereType<String>()
+              .toSet() ??
+          <String>{};
+      final transactionTabs = titles
+          .where((title) => title.startsWith('Transactions_'))
+          .toList();
+      final deletes = <sheets.ValueRange>[];
+      if (replaceGroupId != null) {
+        for (final title in transactionTabs) {
+          await _validateHeader(api, spreadsheetId, title, transactionHeaders);
+          final values =
+              (await api.spreadsheets.values.get(
+                spreadsheetId,
+                '$title!A2:V',
+              )).values ??
+              const <List<Object?>>[];
+          for (var i = 0; i < values.length; i++) {
+            if (values[i].length > 14 &&
+                values[i][14].toString() == replaceGroupId) {
+              deletes.add(
+                sheets.ValueRange(
+                  range: '$title!A${i + 2}:V${i + 2}',
+                  values: [List<Object?>.filled(22, '')],
+                ),
+              );
+            }
+          }
+        }
+      }
+      final groupId = replaceGroupId ?? _uuid.v4();
+      final rowsByTab = <String, List<List<Object?>>>{};
+      final records = <Map<String, dynamic>>[];
+      for (final leg in legs) {
+        final date = leg['date']?.toString() ?? '';
+        if (DateTime.tryParse(date) == null ||
+            leg['direction'] != 'ADD' && leg['direction'] != 'REMOVE' ||
+            (leg['qty'] as num?) == null ||
+            (leg['qty'] as num) <= 0) {
+          throw const FormatException('Invalid transaction leg.');
+        }
+        final tab = transactionSheet(
+          '${date.substring(0, 4)}_${date.substring(5, 7)}',
+        );
+        if (!titles.contains(tab) && !rowsByTab.containsKey(tab)) {
+          await _addSheet(api, spreadsheetId, tab);
+          await _writeHeader(api, spreadsheetId, tab, transactionHeaders);
+        }
+        final id = _uuid.v4();
+        final now = DateTime.now().toUtc().toIso8601String();
+        final direction = leg['direction'].toString();
+        final qty = (leg['qty'] as num).toDouble();
+        final record = <String, dynamic>{...leg, 'id': id, 'groupId': groupId};
+        records.add(record);
+        rowsByTab.putIfAbsent(tab, () => []).add([
+          id,
+          date,
+          (leg['time'] ?? '00:00:00'),
+          legs.length > 1
+              ? 'transfer'
+              : direction == 'ADD'
+              ? 'income'
+              : 'expense',
+          leg['category'] ?? '',
+          leg['tag'] ?? '',
+          qty,
+          leg['note'] ?? '',
+          leg['destination'] ?? '',
+          '',
+          'manual',
+          false,
+          now,
+          now,
+          groupId,
+          direction,
+          leg['accountId'] ?? '',
+          leg['holdingId'] ?? '',
+          qty,
+          leg['unitPrice'] ?? 1,
+          leg['priceCurrency'] ?? 'THB',
+          leg['evidenceUrl'] ?? '',
+        ]);
+      }
+      final data = [...deletes];
+      for (final entry in rowsByTab.entries) {
+        final existing =
+            (await api.spreadsheets.values.get(
+              spreadsheetId,
+              '${entry.key}!A:A',
+            )).values?.length ??
+            0;
+        data.add(
+          sheets.ValueRange(
+            range:
+                '${entry.key}!A${existing + 1}:V${existing + entry.value.length}',
+            values: entry.value,
+          ),
+        );
+      }
+      if (data.isNotEmpty) {
+        await api.spreadsheets.values.batchUpdate(
+          sheets.BatchUpdateValuesRequest(valueInputOption: 'RAW', data: data),
+          spreadsheetId,
+        );
+      }
+      return records;
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _listTable(
+    String title,
+    List<String> headers,
+  ) async {
+    final id = await _requireSpreadsheetId();
+    final client = await _auth.authenticatedClient();
+    try {
+      final api = sheets.SheetsApi(client);
+      await _ensureWorksheet(api, id, title, headers);
+      final values =
+          (await api.spreadsheets.values.get(
+            id,
+            '$title!A2:${_columnFor(headers.length)}',
+          )).values ??
+          const <List<Object?>>[];
+      return values
+          .map(
+            (row) => {
+              for (var i = 0; i < headers.length; i++)
+                headers[i]: i < row.length ? row[i]?.toString() ?? '' : '',
+            },
+          )
+          .toList();
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> _appendTable(
+    String title,
+    List<String> headers,
+    Map<String, Object?> values,
+  ) => _appendRows(title, headers, [
+    headers.map((key) => values[key] ?? '').toList(),
+  ]);
+
+  Future<void> _appendRows(
+    String title,
+    List<String> headers,
+    List<List<Object?>> rows,
+  ) async {
+    final id = await _requireSpreadsheetId();
+    final client = await _auth.authenticatedClient();
+    try {
+      final api = sheets.SheetsApi(client);
+      await _ensureWorksheet(api, id, title, headers);
+      await api.spreadsheets.values.append(
+        sheets.ValueRange(values: rows),
+        id,
+        '$title!A:${_columnFor(headers.length)}',
+        valueInputOption: 'RAW',
+        insertDataOption: 'INSERT_ROWS',
+      );
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<Map<String, dynamic>> _updateTable(
+    String title,
+    List<String> headers,
+    String idHeader,
+    String id,
+    Map<String, Object?> updates,
+  ) async {
+    final spreadsheetId = await _requireSpreadsheetId();
+    final client = await _auth.authenticatedClient();
+    try {
+      final api = sheets.SheetsApi(client);
+      await _validateHeader(api, spreadsheetId, title, headers);
+      final rows =
+          (await api.spreadsheets.values.get(
+            spreadsheetId,
+            '$title!A2:${_columnFor(headers.length)}',
+          )).values ??
+          const <List<Object?>>[];
+      final index = rows.indexWhere(
+        (row) =>
+            row.isNotEmpty && row[headers.indexOf(idHeader)].toString() == id,
+      );
+      if (index < 0) throw const ItemNotFound();
+      final row = List<Object?>.generate(
+        headers.length,
+        (i) => i < rows[index].length ? rows[index][i] : '',
+      );
+      for (final entry in updates.entries) {
+        final at = headers.indexOf(entry.key);
+        if (at >= 0) row[at] = entry.value;
+      }
+      await api.spreadsheets.values.update(
+        sheets.ValueRange(values: [row]),
+        spreadsheetId,
+        '$title!A${index + 2}:${_columnFor(headers.length)}${index + 2}',
+        valueInputOption: 'RAW',
+      );
+      return {for (var i = 0; i < headers.length; i++) headers[i]: row[i]};
+    } finally {
+      client.close();
+    }
+  }
 
   Future<String> bootstrap() async {
     final account = _auth.currentAccount ?? await _auth.restoreSession();
@@ -75,7 +706,10 @@ class SheetsGateway {
     try {
       final api = sheets.SheetsApi(client);
       final driveApi = drive.DriveApi(client);
-      var spreadsheetId = await _store.read(account.id);
+      var spreadsheetId = await _store.read(
+        account.id,
+        spreadsheetName: spreadsheetName,
+      );
       if (spreadsheetId != null) {
         try {
           final file =
@@ -89,14 +723,18 @@ class SheetsGateway {
         } on SpreadsheetTrashed {
           rethrow;
         } catch (_) {
-          await _store.delete(account.id);
+          await _store.delete(account.id, spreadsheetName: spreadsheetName);
           spreadsheetId = null;
         }
       }
       spreadsheetId ??= await _findSpreadsheet(driveApi);
       final isNew = spreadsheetId == null;
       spreadsheetId ??= await _createSpreadsheet(api);
-      await _store.write(accountId: account.id, spreadsheetId: spreadsheetId);
+      await _store.write(
+        accountId: account.id,
+        spreadsheetId: spreadsheetId,
+        spreadsheetName: spreadsheetName,
+      );
       await _initializeSchema(api, spreadsheetId, allowReset: isNew);
       return spreadsheetId;
     } finally {
@@ -107,7 +745,10 @@ class SheetsGateway {
   Future<String> restoreStoredSpreadsheet() async {
     final account = _auth.currentAccount ?? await _auth.restoreSession();
     if (account == null) throw const GoogleAuthRequired();
-    final spreadsheetId = await _store.read(account.id);
+    final spreadsheetId = await _store.read(
+      account.id,
+      spreadsheetName: spreadsheetName,
+    );
     if (spreadsheetId == null) throw const SheetNotReady();
     final client = await _auth.authenticatedClient();
     try {
@@ -130,7 +771,11 @@ class SheetsGateway {
       final api = sheets.SheetsApi(client);
       final spreadsheetId = await _createSpreadsheet(api);
       await _initializeSchema(api, spreadsheetId, allowReset: true);
-      await _store.write(accountId: account.id, spreadsheetId: spreadsheetId);
+      await _store.write(
+        accountId: account.id,
+        spreadsheetId: spreadsheetId,
+        spreadsheetName: spreadsheetName,
+      );
       return spreadsheetId;
     } finally {
       client.close();
@@ -140,6 +785,13 @@ class SheetsGateway {
   static bool isFileTrashed(drive.File file) => file.trashed ?? false;
 
   Future<void> resetTransactionsForSchemaUpgrade() async {
+    final info = await schemaInfo();
+    final version = info['version'] as int?;
+    if (version != null && version >= 3) {
+      throw const FormatException(
+        'The schema reset is only available for legacy sheets.',
+      );
+    }
     final spreadsheetId = await _requireSpreadsheetId();
     final client = await _auth.authenticatedClient();
     try {
@@ -178,7 +830,7 @@ class SheetsGateway {
         await _validateHeader(api, spreadsheetId, title, transactionHeaders);
         final result = await api.spreadsheets.values.get(
           spreadsheetId,
-          '$title!A2:N',
+          '$title!A2:V',
         );
         for (final row in result.values ?? const <List<Object?>>[]) {
           if (row.isEmpty || row.first.toString().isEmpty) continue;
@@ -265,7 +917,7 @@ class SheetsGateway {
             values: entry.value.map((record) => record.toSheetRow()).toList(),
           ),
           spreadsheetId,
-          '${entry.key}!A:N',
+          '${entry.key}!A:V',
           valueInputOption: 'RAW',
           insertDataOption: 'INSERT_ROWS',
         );
@@ -296,7 +948,7 @@ class SheetsGateway {
       await api.spreadsheets.values.append(
         sheets.ValueRange(values: [record.toSheetRow()]),
         spreadsheetId,
-        '$title!A:N',
+        '$title!A:V',
         valueInputOption: 'RAW',
         insertDataOption: 'INSERT_ROWS',
       );
@@ -376,15 +1028,41 @@ class SheetsGateway {
       );
       final rows = await api.spreadsheets.values.get(
         spreadsheetId,
-        '$sourceTitle!A2:N',
+        '$sourceTitle!A2:V',
       );
       final match = _findTransaction(rows.values, id);
       if (input.source != match.record.input.source) {
         throw const FormatException('Transaction source cannot change.');
       }
+      final originalInput = match.record.input;
+      final persistedInput = TransactionInput(
+        date: input.date,
+        time: input.time,
+        type: input.type,
+        category: input.category,
+        tag: input.tag,
+        amount: input.amount,
+        note: input.note,
+        destination: input.destination,
+        transactionNumber: input.transactionNumber,
+        source: input.source,
+        dateInferred: input.dateInferred,
+        groupId: input.groupId ?? originalInput.groupId ?? id,
+        direction:
+            input.direction ??
+            (input.type == TransactionType.income ? 'ADD' : 'REMOVE'),
+        accountId: input.accountId ?? originalInput.accountId ?? 'kbank',
+        holdingId:
+            input.holdingId ?? originalInput.holdingId ?? 'kbank-cash-thb',
+        qty: input.qty ?? input.amount,
+        unitPrice: input.unitPrice ?? originalInput.unitPrice ?? 1,
+        priceCurrency:
+            input.priceCurrency ?? originalInput.priceCurrency ?? 'THB',
+        evidenceUrl: input.evidenceUrl ?? originalInput.evidenceUrl,
+      );
       final updated = TransactionRecord(
         id: id,
-        input: input,
+        input: persistedInput,
         createdAt: match.record.createdAt,
         updatedAt: DateTime.now().toUtc(),
       );
@@ -397,7 +1075,7 @@ class SheetsGateway {
         await api.spreadsheets.values.update(
           sheets.ValueRange(values: [updated.toSheetRow()]),
           spreadsheetId,
-          '$sourceTitle!A${match.rowNumber}:N${match.rowNumber}',
+          '$sourceTitle!A${match.rowNumber}:V${match.rowNumber}',
           valueInputOption: 'RAW',
         );
       } else {
@@ -410,7 +1088,7 @@ class SheetsGateway {
         await api.spreadsheets.values.append(
           sheets.ValueRange(values: [updated.toSheetRow()]),
           spreadsheetId,
-          '$targetTitle!A:N',
+          '$targetTitle!A:V',
           valueInputOption: 'RAW',
           insertDataOption: 'INSERT_ROWS',
         );
@@ -440,7 +1118,7 @@ class SheetsGateway {
       await _validateHeader(api, spreadsheetId, title, transactionHeaders);
       final rows = await api.spreadsheets.values.get(
         spreadsheetId,
-        '$title!A2:N',
+        '$title!A2:V',
       );
       final match = _findTransaction(rows.values, id);
       await _deleteRow(
@@ -629,9 +1307,13 @@ class SheetsGateway {
         }
       }
     }
-    if (version != schemaVersion) {
+    final parsedVersion = int.tryParse(version ?? '');
+    if (version == null || (parsedVersion != null && parsedVersion < 3)) {
       if (!allowReset) throw SchemaUpgradeRequired(version);
       await _resetSchema(api, spreadsheetId, hasMetadata: hasMetadata);
+      return;
+    }
+    if (parsedVersion != null && parsedVersion > int.parse(schemaVersion)) {
       return;
     }
     await _ensureWorksheet(
@@ -646,7 +1328,9 @@ class SheetsGateway {
       api,
       spreadsheetId,
       transactionSheet(_currentUtcMonth()),
-      transactionHeaders,
+      parsedVersion != null && parsedVersion >= 4
+          ? transactionHeaders
+          : legacyTransactionHeaders,
     );
   }
 
@@ -781,6 +1465,66 @@ class SheetsGateway {
       transactionSheet(_currentUtcMonth()),
       transactionHeaders,
     );
+    await _addSheet(api, spreadsheetId, 'Accounts');
+    await _addSheet(api, spreadsheetId, 'Holdings');
+    await _addSheet(api, spreadsheetId, 'Prices');
+    await _writeHeader(api, spreadsheetId, 'Accounts', accountHeaders);
+    await _writeHeader(api, spreadsheetId, 'Holdings', holdingHeaders);
+    await _writeHeader(api, spreadsheetId, 'Prices', priceHeaders);
+    await api.spreadsheets.values.update(
+      sheets.ValueRange(
+        values: [
+          ['kbank', 'KBank', 'THB', 'TRUE', '1', 'FALSE'],
+          ['truemoney', 'TrueMoney', 'THB', 'TRUE', '2', 'FALSE'],
+          ['paotang', 'Pao Tang', 'THB', 'TRUE', '3', 'FALSE'],
+          ['cash', 'Cash', 'THB', 'TRUE', '4', 'FALSE'],
+        ],
+      ),
+      spreadsheetId,
+      'Accounts!A2:F',
+      valueInputOption: 'RAW',
+    );
+    await api.spreadsheets.values.update(
+      sheets.ValueRange(
+        values: [
+          [
+            'kbank-cash-thb',
+            'kbank',
+            'THB',
+            'Cash',
+            '',
+            'THB',
+            'cash',
+            'FALSE',
+          ],
+          [
+            'truemoney-cash-thb',
+            'truemoney',
+            'THB',
+            'Cash',
+            '',
+            'THB',
+            'cash',
+            'FALSE',
+          ],
+          [
+            'paotang-cash-thb',
+            'paotang',
+            'THB',
+            'Cash',
+            '',
+            'THB',
+            'cash',
+            'FALSE',
+          ],
+          ['cash-cash-thb', 'cash', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE'],
+          ['fx-usdthb', '', 'USDTHB', 'USD/THB', '', 'THB', 'fx', 'FALSE'],
+        ],
+      ),
+      spreadsheetId,
+      'Holdings!A2:H',
+      valueInputOption: 'RAW',
+    );
     if (categoriesExist) {
       await _reconcileDefaultCategoryRows(api, spreadsheetId);
     } else {
@@ -855,12 +1599,30 @@ class SheetsGateway {
     final end = _columnFor(headers.length);
     final result = await api.spreadsheets.values.get(
       spreadsheetId,
-      '$title!A1:${end}1',
+      '$title!A1:${title.startsWith('Transactions_') ? 'N' : end}1',
     );
-    if (result.values?.firstOrNull
-            ?.map((value) => value.toString())
-            .join(',') !=
-        headers.join(',')) {
+    final found =
+        result.values?.firstOrNull?.map((value) => value.toString()).toList() ??
+        [];
+    var valid =
+        found.join(',') ==
+        headers.take(legacyTransactionHeaders.length).join(',');
+    if (valid && headers.length > legacyTransactionHeaders.length) {
+      final extra = await api.spreadsheets.values.get(
+        spreadsheetId,
+        '$title!O1:V1',
+      );
+      final appended =
+          extra.values?.firstOrNull
+              ?.map((value) => value.toString())
+              .toList() ??
+          [];
+      valid =
+          appended.isEmpty ||
+          appended.join(',') ==
+              headers.skip(legacyTransactionHeaders.length).join(',');
+    }
+    if (!valid) {
       throw SheetFormatInvalid(title);
     }
   }
@@ -1037,7 +1799,7 @@ class SheetsGateway {
   Future<String> _requireSpreadsheetId() async {
     final account = _auth.currentAccount ?? await _auth.restoreSession();
     if (account == null) throw const GoogleAuthRequired();
-    final id = await _store.read(account.id);
+    final id = await _store.read(account.id, spreadsheetName: spreadsheetName);
     if (id == null) throw const SheetNotReady();
     return id;
   }
@@ -1120,7 +1882,7 @@ class SheetsGateway {
   }
 
   static String _columnFor(int length) =>
-      const {2: 'B', 4: 'D', 7: 'G', 14: 'N'}[length] ?? 'A';
+      const {2: 'B', 4: 'D', 7: 'G', 8: 'H', 14: 'N', 22: 'V'}[length] ?? 'A';
 }
 
 class _TransactionRow {

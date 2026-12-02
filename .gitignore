@@ -13,3 +13,4 @@ web/playwright-report/
 web/test-results/
 logs/ai-responses.jsonl
 /.agents/skills/install-ngern-pai-nai/preferences.json
+.codex-briefs/

@@ -21,7 +21,7 @@ describe('transactions.update', () => {
       transaction: { ...input, type: 'transfer', category: 'Transfer', tag: null, destination: 'Savings' },
     })
 
-    expect(updated).toEqual({ ...original, type: 'transfer', category: 'Transfer', destination: 'Savings', updatedAt: expect.any(String) })
+    expect(updated).toEqual({ ...original, type: 'transfer', category: 'Transfer', destination: 'Savings', groupId: id, direction: 'REMOVE', accountId: 'kbank', holdingId: 'kbank-cash-thb', qty: original.amount, unitPrice: 1, priceCurrency: 'THB', evidenceUrl: null, updatedAt: expect.any(String) })
     expect(updated.id).toBe(id)
     expect(updated.createdAt).toBe(createdAt)
     expect(new Date(updated.updatedAt).getTime()).toBeGreaterThan(new Date(updatedAt).getTime())
@@ -39,5 +39,25 @@ describe('transactions.update', () => {
       id: 'missing', sourceUtcMonth: utcMonths[0], transaction: before.transactions[0],
     })).rejects.toMatchObject({ name: 'BridgeRequestError', message: 'Transaction not found.', code: 'MOCK_ERROR', operation: 'transactions.update' })
     expect(await bridge.request('transactions.list', { utcMonths })).toEqual(before)
+  })
+})
+
+describe('account and investment sample data', () => {
+  it('provides the sample accounts, holdings, and dated prices in a browser', async () => {
+    const bridge = createMockBridge()
+    const accounts = await bridge.request('accounts.list', {})
+    const holdings = await bridge.request('holdings.list', {})
+    const prices = await bridge.request('prices.list', {})
+    expect(accounts.map(item => item.name)).toEqual(['KBank', 'TrueMoney', 'Cash', 'Dime', 'Gold'])
+    expect(holdings.map(item => item.holdingId)).toContain('dime-nvda')
+    expect(holdings.map(item => item.holdingId)).toContain('gold-bar')
+    expect(prices.filter(item => item.holdingId === 'fx-usdthb').map(item => item.price)).toEqual([35, 34.2])
+  })
+
+  it('blocks data changes when the mock sheet is ahead of the app', async () => {
+    const bridge = createMockBridge()
+    await bridge.request('schema.setVersion', { version: 5 })
+    await expect(bridge.request('accounts.create', { account: { name: 'Later', baseCurrency: 'THB', inDefaultBoundary: false, order: 6, archived: false } }))
+      .rejects.toMatchObject({ code: 'UPDATE_REQUIRED' })
   })
 })

@@ -15,6 +15,14 @@ export interface TransactionInput {
   transactionNumber: string | null
   source: TransactionSource
   dateInferred: boolean
+  groupId?: string
+  direction?: 'ADD' | 'REMOVE'
+  accountId?: string | null
+  holdingId?: string
+  qty?: number
+  unitPrice?: number
+  priceCurrency?: string
+  evidenceUrl?: string | null
 }
 
 export interface Transaction extends TransactionInput {
@@ -60,6 +68,14 @@ export default function mapTransaction(value: unknown): Transaction {
     transactionNumber: typeof row.transactionNumber === 'string' && row.transactionNumber ? row.transactionNumber : null,
     source: row.source === 'receipt_ai' ? 'receipt_ai' : 'manual',
     dateInferred: row.dateInferred === true,
+    groupId: typeof row.groupId === 'string' ? row.groupId : undefined,
+    direction: row.direction === 'ADD' || row.direction === 'REMOVE' ? row.direction : undefined,
+    accountId: typeof row.accountId === 'string' && row.accountId ? row.accountId : null,
+    holdingId: typeof row.holdingId === 'string' ? row.holdingId : undefined,
+    qty: Number.isFinite(Number(row.qty)) ? Number(row.qty) : undefined,
+    unitPrice: Number.isFinite(Number(row.unitPrice)) ? Number(row.unitPrice) : undefined,
+    priceCurrency: typeof row.priceCurrency === 'string' ? row.priceCurrency : undefined,
+    evidenceUrl: typeof row.evidenceUrl === 'string' && row.evidenceUrl ? row.evidenceUrl : null,
     createdAt: String(row.createdAt ?? ''),
     updatedAt: String(row.updatedAt ?? ''),
   }

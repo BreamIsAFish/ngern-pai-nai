@@ -3,9 +3,11 @@ import Hamster from '../ui/Hamster'
 import BottomNav from '../ui/BottomNav'
 import useTheme from '../theme/useTheme'
 import Icon from '../ui/Icon'
+import { useState } from 'react'
 
-interface Props { aiStatus?: AiStatus; busy: boolean; status: AppStatus; onDisconnect(): void; onHome(): void; onSummary(): void; onAdd(): void; onScanReceipt(): void; onImportMeowJot(): void; onManageSheet(): void; onManageCategories(): void; onManageTags(): void; onManageAi(): void }
-export default function SettingsPage({ aiStatus, busy, status, onDisconnect, onHome, onSummary, onAdd, onScanReceipt, onImportMeowJot, onManageSheet, onManageCategories, onManageTags, onManageAi }: Props) {
+interface Props { aiStatus?: AiStatus; busy: boolean; status: AppStatus; onDisconnect(): void; onHome(): void; onSummary(): void; onAdd(): void; onScanReceipt(): void; onImportMeowJot(): void; onManageSheet(): void; onManageCategories(): void; onManageTags(): void; onManageAi(): void; onRollback(): void }
+export default function SettingsPage({ aiStatus, busy, status, onDisconnect, onHome, onSummary, onAdd, onScanReceipt, onImportMeowJot, onManageSheet, onManageCategories, onManageTags, onManageAi, onRollback }: Props) {
+  const [rollbackOpen, setRollbackOpen] = useState(false)
   const { theme, toggleTheme } = useTheme()
   return <main className="profile-page">
     <header className="profile-hero"><div className="profile-art"><div className="journal-badge"><span>฿</span><small>Money journal</small></div><Hamster className="profile-hamster" pose="seed" size={150} /></div></header>
@@ -21,7 +23,9 @@ export default function SettingsPage({ aiStatus, busy, status, onDisconnect, onH
       <button onClick={onManageAi} type="button"><span><Icon name="key" /></span><div><strong>AI provider</strong><small>{aiStatus?.verified ? `${aiStatus.providerName} · ${aiStatus.model}` : aiStatus?.configured ? `${aiStatus.providerName} · ยังไม่ได้ตรวจสอบ` : 'ตั้งค่า API key เพื่อสแกนใบเสร็จ'}</small></div><b><Icon name="chevron-right" /></b></button>
       <button disabled title="Coming later" type="button"><span><Icon name="card" /></span><div><strong>Manage credit cards <em>New</em></strong><small>Coming later</small></div><b><Icon name="chevron-right" /></b></button>
       <button disabled title="Coming later" type="button"><span><Icon name="upload" /></span><div><strong>Export data</strong><small>Coming later</small></div><b><Icon name="chevron-right" /></b></button>
+      {status.sheetSchemaVersion === 4 && <button onClick={() => setRollbackOpen(true)} type="button"><span><Icon name="settings" /></span><div><strong>Roll back to v3</strong><small>Back up the sheet and restore its previous schema</small></div><b><Icon name="chevron-right" /></b></button>}
     </nav>
+    {rollbackOpen && <section className="rollback-confirm" role="dialog" aria-modal="true" aria-labelledby="rollback-title"><h3 id="rollback-title">Roll back to v3?</h3><p>A backup copy will be created first. The app will remove the v4 account and holding columns.</p><button disabled={busy} onClick={() => { setRollbackOpen(false); onRollback() }} type="button">Create backup and roll back</button><button onClick={() => setRollbackOpen(false)} type="button">Cancel</button></section>}
     <BottomNav active="profile" onHome={onHome} onSummary={onSummary} onAdd={onAdd} onScanReceipt={onScanReceipt} onProfile={() => window.scrollTo(0, 0)} />
   </main>
 }

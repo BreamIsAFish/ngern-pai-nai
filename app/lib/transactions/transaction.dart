@@ -46,6 +46,14 @@ class TransactionInput {
     this.transactionNumber,
     this.source = TransactionSource.manual,
     this.dateInferred = false,
+    this.groupId,
+    this.direction,
+    this.accountId,
+    this.holdingId,
+    this.qty,
+    this.unitPrice,
+    this.priceCurrency,
+    this.evidenceUrl,
   });
 
   factory TransactionInput.fromJson(Map<String, dynamic> json) {
@@ -83,6 +91,16 @@ class TransactionInput {
       transactionNumber: _nullableString(json['transactionNumber']),
       source: source,
       dateInferred: json['dateInferred'] == true,
+      groupId: _nullableString(json['groupId']),
+      direction: json['direction'] == 'ADD' || json['direction'] == 'REMOVE'
+          ? json['direction'] as String
+          : null,
+      accountId: _nullableString(json['accountId']),
+      holdingId: _nullableString(json['holdingId']),
+      qty: (json['qty'] as num?)?.toDouble(),
+      unitPrice: (json['unitPrice'] as num?)?.toDouble(),
+      priceCurrency: _nullableString(json['priceCurrency']),
+      evidenceUrl: _nullableString(json['evidenceUrl']),
     );
   }
 
@@ -97,6 +115,14 @@ class TransactionInput {
   final String time;
   final String? transactionNumber;
   final TransactionType type;
+  final String? groupId;
+  final String? direction;
+  final String? accountId;
+  final String? holdingId;
+  final double? qty;
+  final double? unitPrice;
+  final String? priceCurrency;
+  final String? evidenceUrl;
 
   DateTime get utcDateTime => DateTime.parse('${date}T${time}Z').toUtc();
 
@@ -114,6 +140,14 @@ class TransactionInput {
     'transactionNumber': transactionNumber,
     'source': source.sheetValue,
     'dateInferred': dateInferred,
+    if (groupId != null) 'groupId': groupId,
+    if (direction != null) 'direction': direction,
+    if (accountId != null) 'accountId': accountId,
+    if (holdingId != null) 'holdingId': holdingId,
+    if (qty != null) 'qty': qty,
+    if (unitPrice != null) 'unitPrice': unitPrice,
+    if (priceCurrency != null) 'priceCurrency': priceCurrency,
+    if (evidenceUrl != null) 'evidenceUrl': evidenceUrl,
   };
 }
 
@@ -141,6 +175,14 @@ class TransactionRecord {
         'transactionNumber': row[9],
         'source': row[10].toString(),
         'dateInferred': _sheetBoolean(row[11]),
+        if (row.length > 14) 'groupId': row[14],
+        if (row.length > 15) 'direction': row[15],
+        if (row.length > 16) 'accountId': row[16],
+        if (row.length > 17) 'holdingId': row[17],
+        if (row.length > 18) 'qty': double.tryParse(row[18].toString()),
+        if (row.length > 19) 'unitPrice': double.tryParse(row[19].toString()),
+        if (row.length > 20) 'priceCurrency': row[20],
+        if (row.length > 21) 'evidenceUrl': row[21],
       }),
       createdAt: DateTime.parse(row[12].toString()).toUtc(),
       updatedAt: DateTime.parse(row[13].toString()).toUtc(),
@@ -167,11 +209,30 @@ class TransactionRecord {
     input.dateInferred,
     createdAt.toIso8601String(),
     updatedAt.toIso8601String(),
+    input.groupId ?? id,
+    input.direction ??
+        (input.type == TransactionType.income ? 'ADD' : 'REMOVE'),
+    input.accountId ?? 'kbank',
+    input.holdingId ?? 'kbank-cash-thb',
+    input.qty ?? input.amount,
+    input.unitPrice ?? 1,
+    input.priceCurrency ?? 'THB',
+    input.evidenceUrl ?? '',
   ];
 
   Map<String, dynamic> toJson() => {
     'id': id,
     ...input.toJson(),
+    'groupId': input.groupId ?? id,
+    'direction':
+        input.direction ??
+        (input.type == TransactionType.income ? 'ADD' : 'REMOVE'),
+    'accountId': input.accountId ?? 'kbank',
+    'holdingId': input.holdingId ?? 'kbank-cash-thb',
+    'qty': input.qty ?? input.amount,
+    'unitPrice': input.unitPrice ?? 1,
+    'priceCurrency': input.priceCurrency ?? 'THB',
+    'evidenceUrl': input.evidenceUrl,
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
   };

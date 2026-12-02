@@ -551,3 +551,7 @@ a { color: inherit; }
   .bottom-nav button { width: 46px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.test-sheet-badge{position:sticky;top:0;z-index:1000;background:#fff0c2;color:#754b00;text-align:center;font-size:11px;font-weight:700;letter-spacing:.04em;padding:5px 8px;border-bottom:1px solid #e2c678}
+.schema-readonly-banner{position:sticky;top:0;z-index:1001;background:#7f1d1d;color:white;text-align:center;font-size:13px;font-weight:600;padding:9px 12px}
+.schema-upgrading{min-height:100dvh;display:grid;place-items:center;background:#faf8f3;color:#443b32;font-size:18px;font-weight:600}
+.rollback-confirm{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);z-index:1200;width:min(340px,calc(100vw - 36px));padding:22px;border-radius:18px;background:var(--surface,#fff);box-shadow:0 12px 48px #0004}.rollback-confirm p{line-height:1.5}.rollback-confirm button{margin:6px 8px 0 0}

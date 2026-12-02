@@ -59,10 +59,16 @@ void main() {
           expect(result.updatedAt.isAfter(original.updatedAt), isTrue);
           final target = move ? 'Transactions_2025_10' : 'Transactions_2025_09';
           final row = transport.tabs[target]!.single;
-          expect(
-            TransactionRecord.fromSheetRow(row).input.toJson(),
-            input.toJson(),
-          );
+          expect(TransactionRecord.fromSheetRow(row).input.toJson(), {
+            ...input.toJson(),
+            'groupId': 'tx-1',
+            'direction': 'REMOVE',
+            'accountId': 'kbank',
+            'holdingId': 'kbank-cash-thb',
+            'qty': 120.5,
+            'unitPrice': 1,
+            'priceCurrency': 'THB',
+          });
           expect(
             [row[3], row[4], row[5], row[8], row[9], row[10], row[11]],
             [
@@ -196,19 +202,27 @@ class _SheetTransport {
       if (request.method == 'GET') {
         response = {
           'values': range.endsWith('A1:N1')
-              ? [SheetsGateway.transactionHeaders]
+              ? [SheetsGateway.legacyTransactionHeaders]
+              : range.endsWith('O1:V1')
+              ? [SheetsGateway.transactionHeaders.skip(14).toList()]
               : tabs[title]!,
         };
       } else if (path.endsWith(':append')) {
         tabs[title]!.add(List<Object?>.from(body['values'][0]));
         mutations.add('append $title');
-      } else if (range.endsWith('A1:N1')) {
-        expect(body['values'], [SheetsGateway.transactionHeaders]);
+      } else if (range.endsWith('A1:N1') || range.endsWith('A1:V1')) {
+        expect(body['values'], [
+          range.endsWith('A1:V1')
+              ? SheetsGateway.transactionHeaders
+              : SheetsGateway.legacyTransactionHeaders,
+        ]);
         mutations.add('header $title');
       } else {
-        final rowNumber = int.parse(
-          RegExp(r'!A(\d+):N').firstMatch(range)!.group(1)!,
-        );
+        final rowNumber =
+            int.tryParse(
+              RegExp(r'!A(\d+):V').firstMatch(range)?.group(1) ?? '',
+            ) ??
+            (throw StateError('Unexpected values update: $range'));
         tabs[title]![rowNumber - 2] = List<Object?>.from(body['values'][0]);
         mutations.add('update $title $rowNumber');
       }
@@ -259,5 +273,8 @@ class _Account implements GoogleSignInAccount {
 
 class _Store extends SpreadsheetStore {
   @override
-  Future<String?> read(String accountId) async => 'sheet-1';
+  Future<String?> read(
+    String accountId, {
+    required String spreadsheetName,
+  }) async => 'sheet-1';
 }

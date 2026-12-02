@@ -50,7 +50,16 @@ void main() {
         final saved = TransactionRecord.fromSheetRow(
           sheets.saved!.toSheetRow(),
         );
-        expect(saved.input.toJson(), transferPayload(source));
+        expect(saved.input.toJson(), {
+          ...transferPayload(source),
+          'groupId': 'tx-1',
+          'direction': 'REMOVE',
+          'accountId': 'kbank',
+          'holdingId': 'kbank-cash-thb',
+          'qty': 120.5,
+          'unitPrice': 1,
+          'priceCurrency': 'THB',
+        });
         expect(saved.id, 'tx-1');
       },
     );

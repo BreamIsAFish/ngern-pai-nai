@@ -50,6 +50,24 @@ class BridgeController {
       }
       final request = BridgeRequest.fromJson(decoded);
       requestId = request.id;
+      if (_isDataWrite(request.operation)) {
+        try {
+          final info = await _sheets.schemaInfo();
+          final version = info['version'] as int?;
+          if (version != null && version > (info['latest'] as int)) {
+            throw const SheetReadOnly();
+          }
+          if (version != null &&
+              version < (info['latest'] as int) &&
+              _isUserDataWrite(request.operation)) {
+            throw const SheetMigrationPending();
+          }
+        } on GoogleAuthRequired {
+          // The operation below reports the normal sign-in error.
+        } on SheetNotReady {
+          // The operation below reports the normal sheet setup error.
+        }
+      }
       return BridgeResponse.success(
         id: request.id,
         data: await _route(request),
@@ -71,6 +89,18 @@ class BridgeController {
         requestId,
         'SHEET_NOT_READY',
         'Set up your Google Sheet first.',
+      );
+    } on SheetReadOnly {
+      return _failure(
+        requestId,
+        'UPDATE_REQUIRED',
+        'This sheet uses a newer schema. Update the app to make changes.',
+      );
+    } on SheetMigrationPending {
+      return _failure(
+        requestId,
+        'MIGRATION_REQUIRED',
+        'Upgrade your sheet before making changes.',
       );
     } on SheetFormatInvalid {
       return _failure(
@@ -124,7 +154,10 @@ class BridgeController {
         requestId,
         'INVALID_REQUEST',
         'Check the details and try again.',
-        data: {'type': error.runtimeType.toString(), 'message': error.toString()},
+        data: {
+          'type': error.runtimeType.toString(),
+          'message': error.toString(),
+        },
       );
     } catch (error, stackTrace) {
       if (kDebugMode) {
@@ -135,7 +168,10 @@ class BridgeController {
         requestId,
         'UNEXPECTED',
         'Something went wrong. Please try again.',
-        data: {'type': error.runtimeType.toString(), 'message': error.toString()},
+        data: {
+          'type': error.runtimeType.toString(),
+          'message': error.toString(),
+        },
       );
     }
   }
@@ -149,6 +185,14 @@ class BridgeController {
       'sheet.restore' => _restoreSheet(),
       'sheet.createReplacement' => _createReplacementSheet(),
       'sheet.resetTransactions' => _resetTransactions(),
+      'schema.getInfo' => _sheets.schemaInfo(),
+      'schema.acquireLock' => _acquireSchemaLock(),
+      'schema.releaseLock' => _releaseSchemaLock(request.payload),
+      'schema.setVersion' => _setSchemaVersion(request.payload),
+      'sheet.backupCopy' => _backupCopy(request.payload),
+      'sheet.readWorkbook' => _readWorkbook(request.payload),
+      'sheet.writeWorkbook' => _writeWorkbook(request.payload),
+      'sheet.listTabs' => _sheets.listTabs(),
       'ai.getStatus' => _aiStatus(),
       'ai.openSettings' => _showAiSettings(),
       'receipts.acceptPrivacy' => _acceptReceiptPrivacy(),
@@ -162,6 +206,17 @@ class BridgeController {
       'transactions.create' => _createTransaction(request.payload),
       'transactions.update' => _updateTransaction(request.payload),
       'transactions.delete' => _deleteTransaction(request.payload),
+      'transactions.createGroup' => _createTransactionGroup(request.payload),
+      'transactions.updateGroup' => _updateTransactionGroup(request.payload),
+      'transactions.deleteGroup' => _deleteTransactionGroup(request.payload),
+      'accounts.list' => _listLedgerTable('accounts'),
+      'accounts.create' => _createLedgerItem(request.payload, 'account'),
+      'accounts.update' => _updateLedgerItem(request.payload, 'account'),
+      'holdings.list' => _listLedgerTable('holdings'),
+      'holdings.create' => _createLedgerItem(request.payload, 'holding'),
+      'holdings.update' => _updateLedgerItem(request.payload, 'holding'),
+      'prices.list' => _listPrices(request.payload),
+      'prices.append' => _appendPrices(request.payload),
       'categories.list' => _listCategories(),
       'categories.create' => _createCategory(request.payload),
       'categories.update' => _updateCategory(request.payload),
@@ -174,12 +229,45 @@ class BridgeController {
     };
   }
 
-  Future<Map<String, dynamic>> _status() async {
+  bool _isDataWrite(String operation) =>
+      operation.startsWith('transactions.create') ||
+      operation.startsWith('transactions.update') ||
+      operation.startsWith('transactions.delete') ||
+      operation.startsWith('categories.create') ||
+      operation.startsWith('categories.update') ||
+      operation.startsWith('categories.delete') ||
+      operation.startsWith('tags.create') ||
+      operation.startsWith('tags.update') ||
+      operation.startsWith('tags.delete') ||
+      operation == 'schema.acquireLock' ||
+      operation == 'schema.releaseLock' ||
+      operation == 'schema.setVersion' ||
+      operation == 'sheet.writeWorkbook' ||
+      operation.startsWith('accounts.create') ||
+      operation.startsWith('accounts.update') ||
+      operation.startsWith('holdings.create') ||
+      operation.startsWith('holdings.update') ||
+      operation == 'prices.append' ||
+      operation == 'imports.meowjot' ||
+      operation == 'receipts.process';
+
+  bool _isUserDataWrite(String operation) =>
+      !operation.startsWith('schema.') &&
+      operation != 'sheet.writeWorkbook' &&
+      _isDataWrite(operation);
+
+  Future<Map<String, dynamic>> _status({bool includeSchema = false}) async {
     final account = _auth.currentAccount ?? await _auth.restoreSession();
     final spreadsheetId = account == null
         ? null
         : await _sheets.storedSpreadsheetId(account.id);
     final sheetReady = spreadsheetId != null;
+    final schema = sheetReady && includeSchema
+        ? await _sheets.schemaInfo()
+        : const <String, Object?>{};
+    final version = schema['version'] as int?;
+    final latest =
+        schema['latest'] as int? ?? int.parse(SheetsGateway.schemaVersion);
     return {
       'signedIn': account != null,
       'sheetReady': sheetReady,
@@ -187,6 +275,8 @@ class BridgeController {
       if (sheetReady) 'spreadsheetName': SheetsGateway.spreadsheetName,
       if (spreadsheetId != null)
         'spreadsheetUrl': SheetsGateway.spreadsheetUrl(spreadsheetId),
+      if (version != null) 'sheetSchemaVersion': version,
+      'readOnly': version != null && version > latest,
     };
   }
 
@@ -203,7 +293,7 @@ class BridgeController {
   Future<Map<String, dynamic>> _bootstrapSheet() async {
     try {
       await _sheets.bootstrap();
-      return await _status();
+      return await _status(includeSchema: true);
     } on SchemaUpgradeRequired {
       return {...await _status(), 'schemaResetRequired': true};
     } on SpreadsheetTrashed catch (error) {
@@ -219,7 +309,61 @@ class BridgeController {
 
   Future<Map<String, dynamic>> _resetTransactions() async {
     await _sheets.resetTransactionsForSchemaUpgrade();
-    return _status();
+    return _status(includeSchema: true);
+  }
+
+  Future<Map<String, dynamic>> _acquireSchemaLock() =>
+      _sheets.acquireSchemaLock();
+  Future<Map<String, dynamic>> _releaseSchemaLock(
+    Map<String, dynamic> payload,
+  ) async {
+    await _sheets.releaseSchemaLock(_requiredString(payload, 'lockToken'));
+    return {'released': true};
+  }
+
+  Future<Map<String, dynamic>> _setSchemaVersion(
+    Map<String, dynamic> payload,
+  ) async {
+    final version = payload['version'];
+    if (version is! int) throw const FormatException('Invalid schema version.');
+    await _sheets.setSchemaVersion(version);
+    return {'version': version};
+  }
+
+  Future<Map<String, dynamic>> _backupCopy(Map<String, dynamic> payload) async {
+    final from = payload['from'];
+    final to = payload['to'];
+    if (from is! int || to is! int) {
+      throw const FormatException('Invalid schema version.');
+    }
+    return {'url': await _sheets.backupCopy(from, to)};
+  }
+
+  Future<Map<String, dynamic>> _readWorkbook(
+    Map<String, dynamic> payload,
+  ) async => {
+    'sheets': await _sheets.readWorkbook(_stringList(payload['sheetNames'])),
+  };
+  Future<Map<String, dynamic>> _writeWorkbook(
+    Map<String, dynamic> payload,
+  ) async {
+    final workbook = _object(payload, 'workbook');
+    final raw = workbook['sheets'];
+    if (raw is! Map) throw const FormatException('Invalid workbook.');
+    final sheets = <String, List<List<String>>>{};
+    for (final entry in raw.entries) {
+      if (entry.key is! String || entry.value is! List) {
+        throw const FormatException('Invalid workbook.');
+      }
+      sheets[entry.key as String] = (entry.value as List).map((row) {
+        if (row is! List || row.any((cell) => cell is! String)) {
+          throw const FormatException('Invalid workbook row.');
+        }
+        return row.cast<String>();
+      }).toList();
+    }
+    await _sheets.writeWorkbook(sheets);
+    return {'written': sheets.keys.toList()};
   }
 
   Future<Map<String, dynamic>> _aiStatus() async {
@@ -304,12 +448,12 @@ class BridgeController {
 
   Future<Map<String, dynamic>> _restoreSheet() async {
     await _sheets.restoreStoredSpreadsheet();
-    return _status();
+    return _status(includeSchema: true);
   }
 
   Future<Map<String, dynamic>> _createReplacementSheet() async {
     await _sheets.createReplacementSpreadsheet();
-    return _status();
+    return _status(includeSchema: true);
   }
 
   Future<Map<String, dynamic>> _listTransactions(
@@ -355,6 +499,114 @@ class BridgeController {
       utcMonth: _requiredString(payload, 'utcMonth'),
     );
     return {'id': id};
+  }
+
+  Future<Map<String, dynamic>> _createTransactionGroup(
+    Map<String, dynamic> payload,
+  ) async => {
+    'legs': await _sheets.createTransactionGroup(_objectList(payload['legs'])),
+  };
+  Future<Map<String, dynamic>> _updateTransactionGroup(
+    Map<String, dynamic> payload,
+  ) async => {
+    'legs': await _sheets.updateTransactionGroup(
+      _requiredString(payload, 'groupId'),
+      _objectList(payload['legs']),
+    ),
+  };
+  Future<Map<String, dynamic>> _deleteTransactionGroup(
+    Map<String, dynamic> payload,
+  ) async {
+    final groupId = _requiredString(payload, 'groupId');
+    await _sheets.deleteTransactionGroup(groupId);
+    return {'groupId': groupId};
+  }
+
+  Future<List<Map<String, dynamic>>> _listLedgerTable(String kind) async {
+    final rows = kind == 'accounts'
+        ? await _sheets.listAccounts()
+        : await _sheets.listHoldings();
+    return rows.map((row) => _wireFields(row, kind)).toList();
+  }
+
+  Future<Map<String, dynamic>> _createLedgerItem(
+    Map<String, dynamic> payload,
+    String kind,
+  ) async {
+    final input = _object(payload, kind);
+    final row = kind == 'account'
+        ? await _sheets.createAccount(input)
+        : await _sheets.createHolding(input);
+    return _wireFields(row, kind == 'account' ? 'accounts' : 'holdings');
+  }
+
+  Future<Map<String, dynamic>> _updateLedgerItem(
+    Map<String, dynamic> payload,
+    String kind,
+  ) async {
+    final idKey = kind == 'account' ? 'accountId' : 'holdingId';
+    final id = _requiredString(payload, idKey);
+    final input = _object(payload, kind);
+    final row = kind == 'account'
+        ? await _sheets.updateAccount(id, input)
+        : await _sheets.updateHolding(id, input);
+    return _wireFields(row, kind == 'account' ? 'accounts' : 'holdings');
+  }
+
+  Future<List<Map<String, dynamic>>> _listPrices(
+    Map<String, dynamic> payload,
+  ) async {
+    final ids = payload['holdingIds'];
+    final rows = await _sheets.listPrices(
+      holdingIds: ids == null ? null : _stringList(ids),
+    );
+    return rows.map((row) => _wireFields(row, 'prices')).toList();
+  }
+
+  Future<Map<String, dynamic>> _appendPrices(
+    Map<String, dynamic> payload,
+  ) async => {
+    'appended': await _sheets.appendPrices(_objectList(payload['prices'])),
+  };
+
+  List<Map<String, dynamic>> _objectList(Object? value) {
+    if (value is! List || value.any((item) => item is! Map)) {
+      throw const FormatException('Invalid list.');
+    }
+    return value.map((item) => Map<String, dynamic>.from(item as Map)).toList();
+  }
+
+  Map<String, dynamic> _wireFields(Map<String, dynamic> row, String kind) {
+    const mappings = <String, Map<String, String>>{
+      'accounts': {
+        'account_id': 'accountId',
+        'base_currency': 'baseCurrency',
+        'in_default_boundary': 'inDefaultBoundary',
+      },
+      'holdings': {
+        'holding_id': 'holdingId',
+        'account_id': 'accountId',
+        'price_currency': 'priceCurrency',
+        'asset_class': 'assetClass',
+      },
+      'prices': {'holding_id': 'holdingId', 'price_currency': 'priceCurrency'},
+    };
+    final mapping = mappings[kind] ?? const <String, String>{};
+    Object? convert(String key, Object? value) {
+      if (key == 'in_default_boundary' || key == 'archived') {
+        return value.toString().toLowerCase() == 'true';
+      }
+      if (key == 'order' || key == 'price') {
+        return num.tryParse(value.toString()) ?? value;
+      }
+      if (key == 'account_id' && value.toString().isEmpty) return null;
+      return value;
+    }
+
+    return {
+      for (final entry in row.entries)
+        mapping[entry.key] ?? entry.key: convert(entry.key, entry.value),
+    };
   }
 
   Future<List<Map<String, dynamic>>> _listCategories() async =>
@@ -425,4 +677,12 @@ class BridgeController {
     id: id,
     error: BridgeError(code: code, message: message, data: data),
   );
+}
+
+class SheetReadOnly implements Exception {
+  const SheetReadOnly();
+}
+
+class SheetMigrationPending implements Exception {
+  const SheetMigrationPending();
 }

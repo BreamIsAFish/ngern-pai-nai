@@ -125,5 +125,48 @@ void main() {
       expect(record.toJson(), containsPair('amount', 500.0));
       expect(record.toJson(), containsPair('type', 'income'));
     });
+
+    test(
+      'preserves v4 leg fields while reading and writing a transaction row',
+      () {
+        final record = TransactionRecord.fromSheetRow([
+          'tx-2',
+          '2025-09-17',
+          '05:30:00',
+          'expense',
+          'Food',
+          '',
+          '250',
+          'Lunch',
+          '',
+          '',
+          'manual',
+          false,
+          '2025-09-17T01:00:00.000Z',
+          '2025-09-17T02:00:00.000Z',
+          'group-1',
+          'REMOVE',
+          'truemoney',
+          'truemoney-cash-thb',
+          '250',
+          '1',
+          'THB',
+          'https://example.test/receipt',
+        ]);
+        expect(record.input.groupId, 'group-1');
+        expect(record.input.accountId, 'truemoney');
+        expect(record.input.direction, 'REMOVE');
+        expect(record.toSheetRow().skip(14).toList(), [
+          'group-1',
+          'REMOVE',
+          'truemoney',
+          'truemoney-cash-thb',
+          250,
+          1,
+          'THB',
+          'https://example.test/receipt',
+        ]);
+      },
+    );
   });
 }

@@ -1,10 +1,13 @@
 # Google Sheet data structure
 
-The app stores schema version 3 in a private spreadsheet named `NgernPaiNai_data`.
+The app stores schema version 4 in a private spreadsheet named `NgernPaiNai_data` by default. A build can target an isolated spreadsheet with `--dart-define=SPREADSHEET_NAME="NgernPaiNai_data TEST"`; its cached spreadsheet ID is stored under a name-specific key.
 
 | Worksheet | Columns | Purpose |
 | --- | --- | --- |
-| `Transactions_YYYY_MM` | `id`, `date`, `time`, `type`, `category`, `tag`, `amount`, `note`, `destination`, `transaction_number`, `source`, `date_inferred`, `created_at`, `updated_at` | One transaction worksheet per UTC month. |
+| `Transactions_YYYY_MM` | v3 columns plus `group_id`, `direction`, `account_id`, `holding_id`, `qty`, `unit_price`, `price_currency`, `evidence_url` | One row per ledger leg, grouped by event. Legacy `type` and `amount` remain for compatibility. |
+| `Accounts` | `account_id`, `name`, `base_currency`, `in_default_boundary`, `order`, `archived` | Places where cash or assets are held. |
+| `Holdings` | `holding_id`, `account_id`, `symbol`, `name`, `unit`, `price_currency`, `asset_class`, `archived` | Cash and investment positions; `fx-usdthb` is the exchange-rate holding. |
+| `Prices` | `date`, `holding_id`, `price`, `price_currency`, `source` | Manual and trade price history. |
 | `Categories` | `id`, `name`, `type`, `icon_url`, `is_default`, `created_at`, `updated_at` | Default and custom categories. |
 | `Tags` | `id`, `name`, `created_at`, `updated_at` | Tags shared by income and expense entries. |
 | `_Metadata` | `key`, `value` | Hidden sheet containing `schema_version` and `initialized_at`. |
@@ -24,6 +27,6 @@ The app stores schema version 3 in a private spreadsheet named `NgernPaiNai_data
 - Custom categories are capped at 50 per type. Tags are capped at 100.
 - A transaction can have one category and at most one tag. Notes are limited to 160 characters.
 
-## Version 3 reset
+## Version 3 legacy reset
 
-Upgrading an existing workbook to schema version 3 requires confirmation because the app deletes and recreates every `Transactions_YYYY_MM` worksheet. Category and tag worksheets are preserved. The app never deletes the workbook as part of this upgrade.
+Only unversioned or pre-v3 legacy workbooks use the old reset flow. A v3 to v4 upgrade is an ordered, backed-up migration that preserves transaction tabs. An app older than a sheet's schema opens it read-only and asks the user to update.
