@@ -4,10 +4,19 @@ import { balances, classifyGroup, averageCost, latestPrice, toTHB } from '../led
 import type { Leg } from '../ledger/model'
 
 export function transactionLegs(rows: Transaction[]): Leg[] {
-  return rows.filter(row => row.groupId && row.direction && row.holdingId && row.qty != null).map(row => ({
-    id: row.id, groupId: row.groupId!, date: row.date, direction: row.direction!, accountId: row.accountId ?? null,
-    holdingId: row.holdingId!, qty: row.qty!, unitPrice: row.unitPrice ?? 1, priceCurrency: row.priceCurrency ?? 'THB', category: row.category,
+  return rows.filter(row => row.groupId || row.type === 'income' || row.type === 'expense' || row.type === 'transfer').map(row => ({
+    id: row.id, groupId: row.groupId ?? `legacy-${row.id}`, date: row.date,
+    direction: row.direction ?? (row.type === 'income' ? 'ADD' : 'REMOVE'), accountId: row.accountId ?? 'kbank',
+    holdingId: row.holdingId ?? 'kbank-cash-thb', qty: row.qty ?? row.amount, unitPrice: row.unitPrice ?? 1,
+    priceCurrency: row.priceCurrency ?? 'THB', category: row.category,
   }))
+}
+
+export function pickHoldingForAccount(accountId: string, currentHoldingId: string, holdings: Holding[]): string {
+  if (holdings.some(holding => holding.holdingId === currentHoldingId && holding.accountId === accountId)) return currentHoldingId
+  return holdings.find(holding => holding.accountId === accountId && holding.assetClass === 'cash')?.holdingId
+    ?? holdings.find(holding => holding.accountId === accountId && !holding.archived)?.holdingId
+    ?? ''
 }
 
 export function selectedBoundary(accountId: string | null, accounts: Account[]): Set<string> {

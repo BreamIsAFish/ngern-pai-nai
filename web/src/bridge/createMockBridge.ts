@@ -86,11 +86,11 @@ export default function createMockBridge(): BridgeClient {
   let transactions = [...seedTransactions, ...(visualState?.startsWith('home-') ? seedHomeHistory : [])]
   let categories = [...seedCategories]
   let tags = [...seedTags]
-  let accounts = [...demoAccounts]
-  let holdings = [...demoHoldings]
+  let accounts = visualState === 'empty-accounts' ? [] : [...demoAccounts]
+  let holdings = visualState === 'empty-accounts' ? [] : [...demoHoldings]
   let prices = [...demoPrices]
   let legs = [...demoLegs]
-  let schemaVersion = 4
+  let schemaVersion = visualState === 'readonly' ? 5 : 4
   let migrationLocked = false
   let migrationLockToken: string | undefined
   let aiConfigured = true

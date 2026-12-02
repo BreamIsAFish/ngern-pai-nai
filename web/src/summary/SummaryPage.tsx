@@ -1,4 +1,4 @@
-import { type CSSProperties, useMemo, useState } from 'react'
+import { type CSSProperties, useEffect, useMemo, useState } from 'react'
 import CategoryIcon from '../categories/CategoryIcon'
 import categoryIconBackground from '../categories/categoryIconBackground'
 import type { Category } from '../categories/model'
@@ -10,6 +10,11 @@ import Icon from '../ui/Icon'
 import Hamster from '../ui/Hamster'
 import BottomNav from '../ui/BottomNav'
 import filterBreakdownEntries, { type Breakdown, breakdownKeys, uncategorizedLabel } from './filterBreakdownEntries'
+import { summarizeBoundary } from './boundarySummary'
+import type { Account } from '../bridge/types'
+import type { Price } from '../bridge/types'
+import bridge from '../bridge/client'
+import { latestPrice } from '../ledger/derived'
 
 interface Props {
   categories: Category[]
@@ -19,6 +24,7 @@ interface Props {
   loading: boolean
   month: string
   transactions: Transaction[]
+  accounts: Account[]
   readOnly?: boolean
   onAdd(): void
   onScanReceipt(): void
@@ -31,20 +37,43 @@ interface Props {
 const money = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 const palette = ['var(--chart-color-1)', 'var(--chart-color-2)', 'var(--chart-color-3)', 'var(--chart-color-4)', 'var(--chart-color-5)']
 
-export default function SummaryPage({ categories, initialView = 'chart', latestMonth, loading, month, monthPickerOpenInitially = false, transactions, readOnly = false, onAdd, onScanReceipt, onOpenProfile, onBack, onChangeMonth, onEdit }: Props) {
+export default function SummaryPage({ accounts, categories, initialView = 'chart', latestMonth, loading, month, monthPickerOpenInitially = false, transactions, readOnly = false, onAdd, onScanReceipt, onOpenProfile, onBack, onChangeMonth, onEdit }: Props) {
   const [type, setType] = useState<TransactionType>('expense')
   const [breakdown, setBreakdown] = useState<Breakdown>('category')
   const [drillName, setDrillName] = useState<string | null>(null)
   const [view, setView] = useState(initialView)
   const [monthPickerOpen, setMonthPickerOpen] = useState(monthPickerOpenInitially)
+  const [boundaryIds, setBoundaryIds] = useState<string[]>(() => {
+    const stored = localStorage.getItem('summary-boundary')
+    return stored ? JSON.parse(stored) as string[] : []
+  })
+  const [boundaryInitialized, setBoundaryInitialized] = useState(() => localStorage.getItem('summary-boundary') !== null)
+  const [showBoundary, setShowBoundary] = useState(false)
+  const [prices, setPrices] = useState<Price[]>([])
+  useEffect(() => { void bridge.request('prices.list', {}).then(setPrices).catch(() => {}) }, [])
+  const boundary = new Set((boundaryInitialized ? boundaryIds : accounts.filter(account => account.inDefaultBoundary && !account.archived).map(account => account.accountId)))
+  const summaryEnd = `${month}-31`
+  const usdToThb = latestPrice('fx-usdthb', summaryEnd, prices)?.price ?? 35
+  const boundarySummary = useMemo(() => {
+    const monthRows = transactions.filter(item => transactionLocalMonth(item) === month)
+    const summary = summarizeBoundary(monthRows.filter(item => Boolean(item.groupId)), boundary, usdToThb)
+    for (const row of monthRows.filter(item => !item.groupId && boundary.has(item.accountId ?? 'kbank'))) {
+      if (row.type === 'expense' || row.type === 'income') {
+        const categories = row.type === 'expense' ? summary.expense : summary.income
+        const category = row.category ?? uncategorizedLabel
+        categories[category] = (categories[category] ?? 0) + row.amount
+      } else summary.transfers += row.amount
+    }
+    return summary
+  }, [transactions, month, boundaryIds, boundaryInitialized, accounts, usdToThb])
+  useEffect(() => { if (!boundaryInitialized && accounts.length) { setBoundaryIds(accounts.filter(account => account.inDefaultBoundary && !account.archived).map(account => account.accountId)); setBoundaryInitialized(true) } }, [accounts, boundaryInitialized])
+  useEffect(() => { if (boundaryInitialized) localStorage.setItem('summary-boundary', JSON.stringify(boundaryIds)) }, [boundaryIds, boundaryInitialized])
   const rows = useMemo(() => transactions.filter((item) => transactionLocalMonth(item) === month), [month, transactions])
-  const total = (kind: TransactionType) => rows.filter((item) => item.type === kind).reduce((sum, item) => sum + item.amount, 0)
-  const selected = rows.filter((item) => item.type === type)
-  const selectedTotal = total(type)
+  const selectedCategories = type === 'expense' ? boundarySummary.expense : type === 'income' ? boundarySummary.income : {}
+  const selectedTotal = Object.values(selectedCategories).reduce((sum, amount) => sum + amount, 0)
+  const selected = rows.filter(item => boundary.has(item.accountId ?? 'kbank') && (item.type === type || (type === 'expense' ? item.direction === 'REMOVE' : item.direction === 'ADD')))
   // A transaction with multiple tags contributes its amount and count under each selected tag.
-  const grouped = selected.reduce<Record<string, number>>((result, item) => {
-    return breakdownKeys(item, breakdown).reduce((next, key) => ({ ...next, [key]: (next[key] ?? 0) + item.amount }), result)
-  }, {})
+  const grouped = breakdown === 'category' ? selectedCategories : selected.reduce<Record<string, number>>((result, item) => breakdownKeys(item, breakdown).reduce((next, key) => ({ ...next, [key]: (next[key] ?? 0) + item.amount }), result), {})
   const groups = Object.entries(grouped)
     .map(([name, amount]) => ({ name, amount, count: selected.filter((item) => breakdownKeys(item, breakdown).includes(name)).length }))
     .sort((a, b) => b.amount - a.amount)
@@ -86,7 +115,10 @@ export default function SummaryPage({ categories, initialView = 'chart', latestM
       </header>
       <TransactionList categories={categories} onEdit={onEdit} transactions={drillEntries} />
     </section> : <>
+    <button className="summary-boundary-toggle" aria-expanded={showBoundary} onClick={() => setShowBoundary(!showBoundary)} type="button">Boundary · {accounts.filter(account => boundary.has(account.accountId)).map(account => account.name).join(', ') || 'No accounts'} <span>Choose</span></button>
+    {showBoundary && <section aria-label="Summary boundary" className="summary-boundary"><div>{accounts.filter(account => !account.archived).map(account => <label key={account.accountId}><input type="checkbox" checked={boundary.has(account.accountId)} onChange={event => { setBoundaryInitialized(true); setBoundaryIds(current => event.target.checked ? [...current, account.accountId] : current.filter(id => id !== account.accountId)) }} />{account.name}</label>)}</div><div className="summary-boundary-actions"><button onClick={() => { setBoundaryIds(accounts.filter(account => account.inDefaultBoundary && !account.archived).map(account => account.accountId)); setBoundaryInitialized(true) }} type="button">Reset to default</button><button onClick={() => setShowBoundary(false)} type="button">Save</button></div></section>}
     <div className="summary-tabs">{(['expense', 'income', 'transfer'] as const).map((value) => <button className={type === value ? 'active' : ''} key={value} onClick={() => setType(value)} type="button">{value}</button>)}</div>
+    <div className="summary-boundary-lines"><span><label>Transfers (not counted)</label><b>฿{money.format(boundarySummary.transfers)}</b></span><span><label>Moved out</label><b>฿{money.format(boundarySummary.movedOut)}</b></span><span><label>Moved in</label><b>฿{money.format(boundarySummary.movedIn)}</b></span>{boundarySummary.adjustments > 0 && <span><label>Adjustments (not counted)</label><b>฿{money.format(boundarySummary.adjustments)}</b></span>}</div>
     <section className="chart-area">
       <div className="chart-tools"><button aria-label="Chart view" className={view === 'chart' ? 'active' : ''} onClick={() => setView('chart')} type="button"><Icon name="chart" /></button><button aria-label="List view" className={view === 'list' ? 'active' : ''} onClick={() => setView('list')} type="button"><Icon name="list" /></button></div>
       {view === 'chart' && <section className="summary-chart-card">

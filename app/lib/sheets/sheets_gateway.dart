@@ -1332,7 +1332,111 @@ class SheetsGateway {
           ? transactionHeaders
           : legacyTransactionHeaders,
     );
+    if (parsedVersion != null && parsedVersion >= 4) {
+      await _ensureAccountsWorksheets(api, spreadsheetId);
+    }
   }
+
+  Future<void> _ensureAccountsWorksheets(
+    sheets.SheetsApi api,
+    String spreadsheetId,
+  ) async {
+    await _ensureSeededWorksheet(
+      api,
+      spreadsheetId,
+      'Accounts',
+      accountHeaders,
+      _defaultAccountRows,
+    );
+    await _ensureSeededWorksheet(
+      api,
+      spreadsheetId,
+      'Holdings',
+      holdingHeaders,
+      _defaultHoldingRows,
+    );
+    await _ensureSeededWorksheet(
+      api,
+      spreadsheetId,
+      'Prices',
+      priceHeaders,
+      const [],
+    );
+  }
+
+  Future<void> _ensureSeededWorksheet(
+    sheets.SheetsApi api,
+    String spreadsheetId,
+    String title,
+    List<String> headers,
+    List<List<String>> seeds,
+  ) async {
+    final spreadsheet = await api.spreadsheets.get(spreadsheetId);
+    final exists =
+        spreadsheet.sheets?.any((sheet) => sheet.properties?.title == title) ??
+        false;
+    if (!exists) await _addSheet(api, spreadsheetId, title);
+
+    final headerRange = '$title!A1:${_columnFor(headers.length)}1';
+    final result = await api.spreadsheets.values.get(
+      spreadsheetId,
+      headerRange,
+    );
+    final found =
+        result.values?.firstOrNull?.map((value) => value.toString()).toList() ??
+        <String>[];
+    if (found.isNotEmpty && found.any((cell) => cell.isNotEmpty)) {
+      if (found.join(',') != headers.join(',')) throw SheetFormatInvalid(title);
+    } else {
+      final allValues = await api.spreadsheets.values.get(
+        spreadsheetId,
+        '$title!A:ZZ',
+      );
+      if ((allValues.values ?? const <List<Object?>>[]).isNotEmpty) {
+        throw SheetFormatInvalid(title);
+      }
+      await _writeHeader(api, spreadsheetId, title, headers);
+    }
+
+    if (seeds.isNotEmpty) {
+      final rows = await api.spreadsheets.values.get(
+        spreadsheetId,
+        '$title!A2:${_columnFor(headers.length)}',
+      );
+      if (rows.values == null || rows.values!.isEmpty) {
+        await api.spreadsheets.values.update(
+          sheets.ValueRange(values: seeds),
+          spreadsheetId,
+          '$title!A2:${_columnFor(headers.length)}',
+          valueInputOption: 'RAW',
+        );
+      }
+    }
+  }
+
+  static const _defaultAccountRows = [
+    ['kbank', 'KBank', 'THB', 'TRUE', '1', 'FALSE'],
+    ['truemoney', 'TrueMoney', 'THB', 'TRUE', '2', 'FALSE'],
+    ['paotang', 'Pao Tang', 'THB', 'TRUE', '3', 'FALSE'],
+    ['cash', 'Cash', 'THB', 'TRUE', '4', 'FALSE'],
+  ];
+
+  static const _defaultHoldingRows = [
+    ['kbank-cash-thb', 'kbank', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE'],
+    [
+      'truemoney-cash-thb',
+      'truemoney',
+      'THB',
+      'Cash',
+      '',
+      'THB',
+      'cash',
+      'FALSE',
+    ],
+    ['paotang-cash-thb', 'paotang', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE'],
+    ['cash-cash-thb', 'cash', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE'],
+    ['fx-usdthb', '', 'USDTHB', 'USD/THB', '', 'THB', 'fx', 'FALSE'],
+  ];
 
   Future<void> _reconcileDefaultCategoryRows(
     sheets.SheetsApi api,
@@ -1424,12 +1528,11 @@ class SheetsGateway {
       sheets.ValueRange(
         values: [
           ['key', 'value'],
-          ['schema_version', schemaVersion],
           ['initialized_at', DateTime.now().toUtc().toIso8601String()],
         ],
       ),
       spreadsheetId,
-      '$metadataSheet!A1:B3',
+      '$metadataSheet!A1:B2',
       valueInputOption: 'RAW',
     );
     final remaining = await api.spreadsheets.get(spreadsheetId);
@@ -1465,66 +1568,7 @@ class SheetsGateway {
       transactionSheet(_currentUtcMonth()),
       transactionHeaders,
     );
-    await _addSheet(api, spreadsheetId, 'Accounts');
-    await _addSheet(api, spreadsheetId, 'Holdings');
-    await _addSheet(api, spreadsheetId, 'Prices');
-    await _writeHeader(api, spreadsheetId, 'Accounts', accountHeaders);
-    await _writeHeader(api, spreadsheetId, 'Holdings', holdingHeaders);
-    await _writeHeader(api, spreadsheetId, 'Prices', priceHeaders);
-    await api.spreadsheets.values.update(
-      sheets.ValueRange(
-        values: [
-          ['kbank', 'KBank', 'THB', 'TRUE', '1', 'FALSE'],
-          ['truemoney', 'TrueMoney', 'THB', 'TRUE', '2', 'FALSE'],
-          ['paotang', 'Pao Tang', 'THB', 'TRUE', '3', 'FALSE'],
-          ['cash', 'Cash', 'THB', 'TRUE', '4', 'FALSE'],
-        ],
-      ),
-      spreadsheetId,
-      'Accounts!A2:F',
-      valueInputOption: 'RAW',
-    );
-    await api.spreadsheets.values.update(
-      sheets.ValueRange(
-        values: [
-          [
-            'kbank-cash-thb',
-            'kbank',
-            'THB',
-            'Cash',
-            '',
-            'THB',
-            'cash',
-            'FALSE',
-          ],
-          [
-            'truemoney-cash-thb',
-            'truemoney',
-            'THB',
-            'Cash',
-            '',
-            'THB',
-            'cash',
-            'FALSE',
-          ],
-          [
-            'paotang-cash-thb',
-            'paotang',
-            'THB',
-            'Cash',
-            '',
-            'THB',
-            'cash',
-            'FALSE',
-          ],
-          ['cash-cash-thb', 'cash', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE'],
-          ['fx-usdthb', '', 'USDTHB', 'USD/THB', '', 'THB', 'fx', 'FALSE'],
-        ],
-      ),
-      spreadsheetId,
-      'Holdings!A2:H',
-      valueInputOption: 'RAW',
-    );
+    await _ensureAccountsWorksheets(api, spreadsheetId);
     if (categoriesExist) {
       await _reconcileDefaultCategoryRows(api, spreadsheetId);
     } else {
@@ -1539,6 +1583,18 @@ class SheetsGateway {
         valueInputOption: 'RAW',
       );
     }
+    await api.spreadsheets.values.update(
+      sheets.ValueRange(
+        values: [
+          ['key', 'value'],
+          ['schema_version', schemaVersion],
+          ['initialized_at', DateTime.now().toUtc().toIso8601String()],
+        ],
+      ),
+      spreadsheetId,
+      '$metadataSheet!A1:B3',
+      valueInputOption: 'RAW',
+    );
     await _setSheetHidden(api, spreadsheetId, metadataSheet, hidden: true);
   }
 

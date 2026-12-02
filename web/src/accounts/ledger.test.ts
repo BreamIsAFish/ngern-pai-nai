@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Account } from '../bridge/types'
 import type { Leg } from '../ledger/model'
-import { holdingValues, monthValueChange, selectedBoundary, visibleGroups } from './ledger'
+import type { Transaction } from '../transactions/model'
+import { holdingValues, monthValueChange, pickHoldingForAccount, selectedBoundary, transactionLegs, visibleGroups } from './ledger'
 
 const accounts: Account[] = [
   { accountId: 'kbank', name: 'KBank', baseCurrency: 'THB', inDefaultBoundary: true, order: 1, archived: false },
@@ -14,6 +15,24 @@ const legs: Leg[] = [
 ]
 
 describe('account ledger helpers', () => {
+  it('keeps a holding for its account and otherwise picks cash, then an active holding', () => {
+    const holdings = [
+      { holdingId: 'cash', accountId: 'gold', symbol: 'THB', name: 'Cash', unit: '', priceCurrency: 'THB', assetClass: 'cash', archived: false },
+      { holdingId: 'gold-bar', accountId: 'gold', symbol: 'GOLD', name: 'Gold', unit: 'baht-weight', priceCurrency: 'THB', assetClass: 'gold', archived: false },
+      { holdingId: 'archived', accountId: 'stocks', symbol: 'OLD', name: 'Old', unit: 'share', priceCurrency: 'USD', assetClass: 'us_stock', archived: true },
+      { holdingId: 'stock', accountId: 'stocks', symbol: 'NEW', name: 'New', unit: 'share', priceCurrency: 'USD', assetClass: 'us_stock', archived: false },
+    ]
+    expect(pickHoldingForAccount('gold', 'gold-bar', holdings)).toBe('gold-bar')
+    expect(pickHoldingForAccount('gold', 'dime-cash-usd', holdings)).toBe('cash')
+    expect(pickHoldingForAccount('stocks', 'dime-cash-usd', holdings)).toBe('stock')
+    expect(pickHoldingForAccount('empty', 'dime-cash-usd', holdings)).toBe('')
+  })
+  it('normalizes legacy rows without account and holding IDs to the migration defaults', () => {
+    const row = { id: 'legacy-lunch', date: '2026-12-02', type: 'expense', amount: 120, category: 'Food' } as Transaction
+    expect(transactionLegs([row])).toEqual([expect.objectContaining({
+      groupId: 'legacy-legacy-lunch', direction: 'REMOVE', accountId: 'kbank', holdingId: 'kbank-cash-thb', qty: 120,
+    })])
+  })
   it('uses the default account boundary and classifies a move out', () => {
     const groups = visibleGroups(legs, selectedBoundary(null, accounts))
     expect(groups.map(group => group.kind)).toEqual(['adjustment', 'moved-out'])

@@ -17,7 +17,7 @@ test('edits an expense into a transfer and excludes it from Home and Summary tot
   await form.getByLabel('Destination').fill('Savings account')
   await form.getByRole('button', { name: 'Save', exact: true }).click()
 
-  const moved = page.locator('.account-ledger-row').filter({ hasText: 'Lunch with May' })
+  const moved = page.locator('.account-ledger-row').filter({ hasText: 'Savings account' })
   await expect(form).toBeHidden()
   await expect(moved).toHaveCount(1)
   await expect(moved).toContainText('Not counted')

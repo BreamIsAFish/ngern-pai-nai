@@ -10,6 +10,10 @@
 .account-card > strong { display: block; font-size: clamp(32px, 9vw, 42px); letter-spacing: -.04em; margin-top: 22px; overflow-wrap: anywhere; }
 .account-card > small { color: #dfd6c8; display: block; font-size: 14px; margin-top: 4px; }
 .account-card.add-account-card { align-items: center; background: transparent; border: 2px dashed #8b8377; color: var(--text); display: flex; font-size: 16px; justify-content: center; }
+.account-card.add-account-card span { display: block; font-size: 16px; font-weight: 800; line-height: 1.4; max-width: 100%; overflow-wrap: anywhere; text-align: center; }
+.account-card.empty-account-card { background: var(--surface); color: var(--text); display: flex; flex-direction: column; justify-content: center; }
+.account-card.empty-account-card strong { font-size: 22px; margin-top: 20px; }
+.account-card.empty-account-card small { color: var(--muted); font-size: 14px; line-height: 1.4; }
 .sleeping-hamster { animation: hamster-in .48s ease-out both; height: 72px; pointer-events: none; position: absolute; right: 4px; top: -32px; width: 104px; }
 .sleeping-hamster svg { height: 72px; width: 104px; }
 .hamster-z { animation: float-z 3s ease-in-out infinite; color: #745d43; font-size: 11px; font-style: normal; position: absolute; }
@@ -103,3 +107,21 @@
 .ledger-mark.accent { background: var(--accent-soft); color: var(--accent); }
 .account-form > .primary-action { margin-top: 12px; width: 100%; }
 .account-form .swap-button { align-items: center; background: var(--bg); border: 1px solid var(--line); border-radius: 50%; color: var(--muted); display: grid; height: 38px; justify-items: center; padding: 0; width: 38px; }
+
+/* Account manager and compact ledger details */
+.manager-row { align-items: stretch; flex-direction: column; gap: 8px; }
+.manager-row > input { flex: none; font-size: 16px !important; min-height: 44px; width: 100%; }
+.manager-row-actions { align-items: center; display: flex; gap: 7px; width: 100%; }
+.manager-row-actions label { align-items: center; display: flex; flex: 1; font-size: 13px; gap: 5px; white-space: nowrap; }
+.manager-row-actions button { padding: 7px 9px; }
+.manager-row > span { display: block; }
+.ticker { align-items: center; background: var(--pastel-1); border-radius: 12px; display: flex; font-weight: 800; justify-content: center; }
+.ticker.asset-us_stock,.ticker.asset-us_fund { background: var(--pastel-2); }
+.ticker.asset-gold { background: var(--pastel-3); }
+.ticker.asset-th_bond,.ticker.asset-th_fund { background: var(--pastel-4); }
+.ledger-day-header { border: 0; color: var(--muted); font-size: 13px; margin: 14px 0 3px; }
+.ledger-day-header:first-child { margin-top: 4px; }
+.sleeping-hamster { animation: none; opacity: 1; }
+.price-list label { align-items: center; display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, auto); }
+.price-list label small { grid-column: 1; }
+.price-list input { grid-column: 2; grid-row: 1 / span 2; height: 100%; min-height: 48px; }

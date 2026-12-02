@@ -314,6 +314,48 @@ export default function App() {
     finally { setBusy(false) }
   }
 
+  const loadSampleData = async () => {
+    setBusy(true); setError(undefined)
+    try {
+      const currentAccounts = await bridge.request('accounts.list', {})
+      const desiredAccounts = [
+        ['kbank', 'KBank', 'THB', true], ['truemoney', 'TrueMoney', 'THB', true], ['cash', 'Cash', 'THB', true], ['dime', 'Dime', 'USD', false], ['gold', 'Gold', 'THB', false],
+      ] as const
+      const accountIds = new Set(currentAccounts.map(account => account.accountId))
+      for (const [accountId, name, baseCurrency, inDefaultBoundary] of desiredAccounts) if (!accountIds.has(accountId)) {
+        await bridge.request('accounts.create', { account: { accountId, name, baseCurrency, inDefaultBoundary, order: desiredAccounts.findIndex(row => row[0] === accountId) + 1, archived: false } })
+      }
+      const currentHoldings = await bridge.request('holdings.list', {})
+      const desiredHoldings = [
+        ['kbank-cash-thb', 'kbank', 'THB', 'Cash', '', 'THB', 'cash'], ['truemoney-cash-thb', 'truemoney', 'THB', 'Cash', '', 'THB', 'cash'], ['cash-cash-thb', 'cash', 'THB', 'Cash', '', 'THB', 'cash'], ['dime-cash-usd', 'dime', 'USD', 'USD cash', '', 'USD', 'cash'], ['dime-nvda', 'dime', 'NVDA', 'NVIDIA', 'share', 'USD', 'us_stock'], ['dime-voo', 'dime', 'VOO', 'Vanguard S&P 500', 'share', 'USD', 'us_stock'], ['gold-bar', 'gold', 'GOLD', 'Gold bar', 'baht-weight', 'THB', 'gold'],
+      ] as const
+      const holdingIds = new Set(currentHoldings.map(holding => holding.holdingId))
+      for (const [holdingId, accountId, symbol, name, unit, priceCurrency, assetClass] of desiredHoldings) if (!holdingIds.has(holdingId)) await bridge.request('holdings.create', { holding: { holdingId, accountId, symbol, name, unit, priceCurrency, assetClass, archived: false } })
+      await bridge.request('prices.append', { prices: [
+        { date: '2026-11-01', holdingId: 'fx-usdthb', price: 35, priceCurrency: 'THB', source: 'manual' }, { date: '2026-12-01', holdingId: 'fx-usdthb', price: 34.2, priceCurrency: 'THB', source: 'manual' },
+        { date: '2026-12-01', holdingId: 'dime-nvda', price: 236, priceCurrency: 'USD', source: 'manual' }, { date: '2026-12-01', holdingId: 'dime-voo', price: 512, priceCurrency: 'USD', source: 'manual' }, { date: '2026-12-01', holdingId: 'gold-bar', price: 64000, priceCurrency: 'THB', source: 'manual' },
+      ] })
+      const makeLeg = (groupId: string, date: string, direction: 'ADD' | 'REMOVE', accountId: string, holdingId: string, qty: number, unitPrice: number, priceCurrency: string, category: string | null, note: string) => ({ groupId, date, time: '12:00:00', type: direction === 'ADD' ? 'income' : 'expense', category, tag: null, amount: qty * unitPrice, note, destination: null, transactionNumber: null, source: 'manual', dateInferred: false, direction, accountId, holdingId, qty, unitPrice, priceCurrency, evidenceUrl: null })
+      const legs = [
+        makeLeg('sample-salary', '2026-11-01', 'ADD', 'kbank', 'kbank-cash-thb', 45000, 1, 'THB', 'Salary', 'November salary'),
+        makeLeg('sample-lunch', '2026-11-02', 'REMOVE', 'kbank', 'kbank-cash-thb', 120, 1, 'THB', 'Food', 'Lunch'), makeLeg('sample-grab', '2026-11-03', 'REMOVE', 'kbank', 'kbank-cash-thb', 185, 1, 'THB', 'Transport', 'Grab'),
+        makeLeg('sample-transfer', '2026-11-04', 'REMOVE', 'kbank', 'kbank-cash-thb', 500, 1, 'THB', null, 'Wallet transfer'), makeLeg('sample-transfer', '2026-11-04', 'ADD', 'truemoney', 'truemoney-cash-thb', 500, 1, 'THB', null, 'Wallet transfer'),
+        makeLeg('sample-atm', '2026-11-05', 'REMOVE', 'kbank', 'kbank-cash-thb', 1000, 1, 'THB', null, 'ATM withdrawal'), makeLeg('sample-atm', '2026-11-05', 'ADD', 'cash', 'cash-cash-thb', 1000, 1, 'THB', null, 'ATM withdrawal'),
+        makeLeg('sample-cash-food', '2026-11-05', 'REMOVE', 'cash', 'cash-cash-thb', 90, 1, 'THB', 'Food', 'Street food'), makeLeg('sample-wallet-food', '2026-11-06', 'REMOVE', 'truemoney', 'truemoney-cash-thb', 165, 1, 'THB', 'Food', 'Lunch'),
+        makeLeg('sample-topup', '2026-11-07', 'REMOVE', 'kbank', 'kbank-cash-thb', 3500, 1, 'THB', null, 'Dime top-up'), makeLeg('sample-topup', '2026-11-07', 'ADD', 'dime', 'dime-cash-usd', 100, 35, 'THB', null, 'Dime top-up'),
+        makeLeg('sample-opening', '2026-11-01', 'ADD', 'truemoney', 'truemoney-cash-thb', 1200, 1, 'THB', null, 'Opening balance'),
+        makeLeg('sample-nvda', '2026-11-10', 'REMOVE', 'dime', 'dime-cash-usd', 100, 1, 'USD', null, 'Buy NVDA'), makeLeg('sample-nvda', '2026-11-10', 'ADD', 'dime', 'dime-nvda', 0.5, 200, 'USD', null, 'Buy NVDA'), makeLeg('sample-nvda-fee', '2026-11-10', 'REMOVE', 'dime', 'dime-cash-usd', 0.15, 1, 'USD', 'Fees', 'NVDA fee'),
+        makeLeg('sample-voo', '2026-11-12', 'REMOVE', 'dime', 'dime-cash-usd', 48, 1, 'USD', null, 'Buy VOO'), makeLeg('sample-voo', '2026-11-12', 'ADD', 'dime', 'dime-voo', 0.1, 480, 'USD', null, 'Buy VOO'),
+        makeLeg('sample-dividend', '2026-12-01', 'ADD', 'dime', 'dime-cash-usd', 2, 1, 'USD', 'Dividend', 'VOO dividend'), makeLeg('sample-dividend', '2026-12-01', 'REMOVE', 'dime', 'dime-cash-usd', 0.3, 1, 'USD', 'Tax', 'Dividend tax'),
+        makeLeg('sample-gold', '2026-11-15', 'REMOVE', 'kbank', 'kbank-cash-thb', 2505, 1, 'THB', null, 'Gold purchase'), makeLeg('sample-gold', '2026-11-15', 'ADD', 'gold', 'gold-bar', 0.04, 62625, 'THB', null, 'Gold purchase'),
+      ]
+      await bridge.request('transactions.createGroup', { legs })
+      await load()
+      setNotice('Sample data loaded.')
+    } catch (caught) { setError(caught, 'Could not load sample data.') }
+    finally { setBusy(false) }
+  }
+
   if (upgrading) return <div className="schema-upgrading" role="status">Upgrading your sheet…</div>
   if (loading) return <LoadingScreen />
   if (status?.signedIn && status.spreadsheetTrashed) return <SpreadsheetRecoveryPage busy={busy} error={error?.message} onCreateNew={() => void recoverSpreadsheet('sheet.createReplacement')} onRestore={() => void recoverSpreadsheet('sheet.restore')} spreadsheetUrl={status.spreadsheetUrl} />
@@ -322,9 +364,6 @@ export default function App() {
 
   const common = { busy, setError, setNotice }
   const visibleTransactions = transactions
-  const summaryAccountId = localStorage.getItem('selected-account') ?? 'all'
-  const summaryBoundary = new Set(accounts.filter(account => !account.archived && (summaryAccountId === 'all' ? account.inDefaultBoundary : account.accountId === summaryAccountId)).map(account => account.accountId))
-  const summaryTransactions = visibleTransactions.filter(transaction => (!transaction.accountId || summaryBoundary.has(transaction.accountId)) && transaction.category !== 'Transfer')
   const entryType = visualState === 'add-income' ? 'income' : visualState === 'add-transfer' ? 'transfer' : 'expense'
   return (
     <div className={`phone-canvas screen-${screen}`} data-visual-ready="true">
@@ -334,10 +373,10 @@ export default function App() {
       {error && <ErrorToast error={error} onDismiss={() => setError(undefined)} />}
       {notice && <button className="toast notice" onClick={() => setNotice(undefined)} type="button">{notice}<span>Dismiss</span></button>}
       {screen === 'home' && <AccountsHomePage busy={busy} month={month} transactions={visibleTransactions} readOnly={status.readOnly} openManager={openAccountsManager && !status.readOnly} monthPickerOpenInitially={visualState === 'home-month-picker'} onAdd={() => { if (!status.readOnly) setEditing(null) }} onEdit={editTransaction} onMonthChange={changeMonth} onOpenProfile={() => setScreen('profile')} onOpenSearch={() => setScreen('search')} onOpenSummary={() => setScreen('summary')} onRefresh={() => void refresh()} onScanReceipt={() => { if (!status.readOnly) setReceiptSourceOpen(true) }} />}
-      {screen === 'profile' && <SettingsPage onSummary={() => setScreen('summary')} onAdd={() => { if (!status.readOnly) setEditing(null) }} onScanReceipt={() => { if (!status.readOnly) setReceiptSourceOpen(true) }} aiStatus={aiStatus} busy={busy} onDisconnect={() => void disconnect()} onHome={() => setScreen('home')} onImportMeowJot={() => { if (status.readOnly) return; setMeowJotImportResult(undefined); setScreen('meowjot-import') }} onManageAi={() => void manageAi()} onManageSheet={() => setScreen('sheet')} onManageAccounts={() => { setOpenAccountsManager(!status.readOnly); setScreen('home') }} onManageCategories={() => { if (!status.readOnly) setScreen('categories') }} onManageTags={() => { if (!status.readOnly) { setTagManagerAdding(false); setScreen('tags') } }} onRollback={() => { if (!status.readOnly) void rollbackSchema() }} status={status} />}
+      {screen === 'profile' && <SettingsPage onLoadSampleData={() => void loadSampleData()} onSummary={() => setScreen('summary')} onAdd={() => { if (!status.readOnly) setEditing(null) }} onScanReceipt={() => { if (!status.readOnly) setReceiptSourceOpen(true) }} aiStatus={aiStatus} busy={busy} onDisconnect={() => void disconnect()} onHome={() => setScreen('home')} onImportMeowJot={() => { if (status.readOnly) return; setMeowJotImportResult(undefined); setScreen('meowjot-import') }} onManageAi={() => void manageAi()} onManageSheet={() => setScreen('sheet')} onManageAccounts={() => { setOpenAccountsManager(!status.readOnly); setScreen('home') }} onManageCategories={() => { if (!status.readOnly) setScreen('categories') }} onManageTags={() => { if (!status.readOnly) { setTagManagerAdding(false); setScreen('tags') } }} onRollback={() => { if (!status.readOnly) void rollbackSchema() }} status={status} />}
       {screen === 'sheet' && <GoogleSheetPage onBack={() => setScreen('profile')} onRefresh={() => void refreshSheetAccount()} refreshing={refreshing} status={status} />}
       {screen === 'meowjot-import' && <MeowJotImportPage busy={busy} onBack={() => setScreen('profile')} onImport={() => void importMeowJot()} result={meowJotImportResult} />}
-      {screen === 'summary' && <SummaryPage onOpenProfile={() => setScreen('profile')} onAdd={() => { if (!status.readOnly) setEditing(null) }} onScanReceipt={() => { if (!status.readOnly) setReceiptSourceOpen(true) }} categories={categories} readOnly={status.readOnly} initialView={visualState === 'summary-categories' ? 'list' : 'chart'} latestMonth={localDateValue().slice(0, 7)} loading={monthLoading} month={month} monthPickerOpenInitially={visualState === 'summary-month-picker'} onBack={() => setScreen('home')} onChangeMonth={changeMonth} onEdit={editTransaction} transactions={summaryTransactions} />}
+      {screen === 'summary' && <SummaryPage accounts={accounts} onOpenProfile={() => setScreen('profile')} onAdd={() => { if (!status.readOnly) setEditing(null) }} onScanReceipt={() => { if (!status.readOnly) setReceiptSourceOpen(true) }} categories={categories} readOnly={status.readOnly} initialView={visualState === 'summary-categories' ? 'list' : 'chart'} latestMonth={localDateValue().slice(0, 7)} loading={monthLoading} month={month} monthPickerOpenInitially={visualState === 'summary-month-picker'} onBack={() => setScreen('home')} onChangeMonth={changeMonth} onEdit={editTransaction} transactions={visibleTransactions} />}
       {screen === 'search' && <SearchPage categories={categories} fetchTransactions={fetchTransactions} onBack={() => setScreen('home')} onEdit={editTransaction} visualKeyboard={visualState === 'search'} />}
       {screen === 'categories' && <CategoryManager {...common} categories={categories} initialType={visualState === 'categories-income' ? 'income' : 'expense'} onBack={() => setScreen('profile')} onChange={setCategories} />}
       {screen === 'tags' && <TagManager {...common} initialAdding={tagManagerAdding || visualState === 'add-tag'} onBack={() => { setTagManagerAdding(false); setScreen('profile') }} onChange={setTags} tags={tags} visualKeyboard={visualState === 'add-tag'} />}

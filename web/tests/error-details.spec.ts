@@ -5,7 +5,7 @@ for (const nativeDetails of [false, true]) {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await page.clock.setFixedTime(new Date('2026-09-20T12:00:00.000Z'))
     // Exercise real serialization and response handling, mocking only Flutter's transport.
-    await page.route('**/src/bridge/client.ts', (route) => route.fulfill({
+    await page.route('**/src/bridge/client.ts**', (route) => route.fulfill({
       contentType: 'application/javascript',
       body: `
         import createMockBridge from '/src/bridge/createMockBridge.ts';
@@ -122,7 +122,7 @@ for (const clipboard of ['unavailable', 'rejected', 'both-fail', 'fallback-throw
 for (const operation of ['transactions.create', 'transactions.update']) {
   test(`shows the Thai duplicate-receipt message and retains diagnostics for ${operation}`, async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-09-20T12:00:00.000Z'))
-    await page.route('**/src/bridge/client.ts', (route) => route.fulfill({
+    await page.route('**/src/bridge/client.ts**', (route) => route.fulfill({
       contentType: 'application/javascript',
       body: `
         import createMockBridge from '/src/bridge/createMockBridge.ts';

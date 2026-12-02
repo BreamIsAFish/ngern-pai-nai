@@ -30,6 +30,24 @@ test('saves a KBank to Dime holding transfer and shows its investment activity',
   await expect(page.locator('.activity-list button[data-leg-count="2"]').filter({ hasText: '2026-09-20' })).toBeVisible()
 })
 
+test('selecting Gold for a transfer saves its gold holding', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-03T12:00:00.000Z'))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Add entry' }).click()
+  await page.getByRole('button', { name: 'Holding', exact: true }).click()
+  await page.getByLabel('To account').selectOption('gold')
+  await expect(page.locator('.move-panel').nth(1).locator('.quantity-line span')).toHaveText('baht-weight')
+  await page.getByLabel('From quantity').fill('1000')
+  await page.getByLabel('To quantity').fill('0.01')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: 'Investments', exact: true }).click()
+  const goldActivity = page.locator('.activity-list button').filter({ hasText: 'GOLD' }).first()
+  await expect(goldActivity).toBeVisible()
+  await goldActivity.click()
+  await expect(page.getByLabel('To account')).toHaveValue('gold')
+  await expect(page.getByLabel('To holding')).toHaveValue('gold-bar')
+})
+
 test('shows an add leg as an adjustment and updates the FX price', async ({ page }) => {
   await page.getByRole('button', { name: 'Select Dime' }).click()
   await page.getByRole('button', { name: 'Add entry' }).click()
@@ -43,4 +61,15 @@ test('shows an add leg as an adjustment and updates the FX price', async ({ page
   await fx.fill('35.5')
   await page.getByRole('button', { name: 'Update prices', exact: true }).click()
   await expect(fx).toHaveValue('')
+})
+
+test('summary boundary turns the KBank to Dime top-up from moved out into a transfer', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-20T12:00:00.000Z'))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Summary' }).click()
+  await expect(page.locator('.summary-boundary-lines')).toContainText(/Moved out\s*฿6,005/)
+  await page.getByRole('button', { name: /Boundary/ }).click()
+  await page.getByLabel('Dime').check()
+  await expect(page.locator('.summary-boundary-lines')).toContainText(/Transfers \(not counted\)\s*฿29,160/)
+  await expect(page.locator('.summary-boundary-lines')).toContainText(/Moved out\s*฿2,505/)
 })
