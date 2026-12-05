@@ -360,7 +360,10 @@ export default function App() {
   if (loading) return <LoadingScreen />
   if (status?.signedIn && status.spreadsheetTrashed) return <SpreadsheetRecoveryPage busy={busy} error={error?.message} onCreateNew={() => void recoverSpreadsheet('sheet.createReplacement')} onRestore={() => void recoverSpreadsheet('sheet.restore')} spreadsheetUrl={status.spreadsheetUrl} />
   if (status?.signedIn && status.schemaResetRequired) return <SchemaResetPage busy={busy} error={error?.message} onConfirm={() => void resetTransactions()} />
-  if (!status?.signedIn || !status.sheetReady) return <SetupPage busy={busy} error={error?.message} onConnect={() => void connect()} />
+  if (!status?.signedIn || !status.sheetReady) return <>
+    <SetupPage busy={busy} onConnect={() => void connect()} />
+    {error && <ErrorToast error={error} onDismiss={() => setError(undefined)} />}
+  </>
 
   const common = { busy, setError, setNotice }
   const visibleTransactions = transactions

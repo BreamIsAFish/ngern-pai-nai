@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:googleapis/sheets/v4.dart' as sheets;
 import 'package:uuid/uuid.dart';
@@ -295,7 +296,7 @@ class SheetsGateway {
         final rows =
             (await api.spreadsheets.values.get(
               id,
-              "'${name.replaceAll("'", "''")}'!A:ZZ",
+              "'${name.replaceAll("'", "''")}'",
             )).values ??
             const <List<Object?>>[];
         result[name] = rows
@@ -337,7 +338,8 @@ class SheetsGateway {
           <String>{};
       for (final entry in workbook.entries) {
         if (!titles.contains(entry.key)) await _addSheet(api, id, entry.key);
-        final range = "'${entry.key.replaceAll("'", "''")}'!A:ZZ";
+        // A bare sheet name covers the whole grid; A:ZZ fails on 26-column tabs.
+        final range = "'${entry.key.replaceAll("'", "''")}'";
         await api.spreadsheets.values.clear(
           sheets.ClearValuesRequest(),
           id,
@@ -1390,7 +1392,7 @@ class SheetsGateway {
     } else {
       final allValues = await api.spreadsheets.values.get(
         spreadsheetId,
-        '$title!A:ZZ',
+        "'${title.replaceAll("'", "''")}'",
       );
       if ((allValues.values ?? const <List<Object?>>[]).isNotEmpty) {
         throw SheetFormatInvalid(title);
@@ -1937,8 +1939,21 @@ class SheetsGateway {
     return '${now.year.toString().padLeft(4, '0')}_${now.month.toString().padLeft(2, '0')}';
   }
 
-  static String _columnFor(int length) =>
-      const {2: 'B', 4: 'D', 7: 'G', 8: 'H', 14: 'N', 22: 'V'}[length] ?? 'A';
+  static String _columnFor(int length) => columnLetter(length);
+
+  /// A1-notation letter for the [count]th column (1 → A, 26 → Z, 27 → AA).
+  @visibleForTesting
+  static String columnLetter(int count) {
+    if (count < 1) throw ArgumentError.value(count, 'count');
+    var n = count;
+    var letters = '';
+    while (n > 0) {
+      final rem = (n - 1) % 26;
+      letters = String.fromCharCode(65 + rem) + letters;
+      n = (n - 1) ~/ 26;
+    }
+    return letters;
+  }
 }
 
 class _TransactionRow {
