@@ -129,7 +129,12 @@ export default function createMockBridge(): BridgeClient {
         case 'schema.releaseLock': { const token = (payload as BridgeOperations['schema.releaseLock']['payload']).lockToken; if (token === migrationLockToken) { migrationLocked = false; migrationLockToken = undefined }; result = { released: true }; break }
         case 'schema.setVersion': schemaVersion = (payload as BridgeOperations['schema.setVersion']['payload']).version; result = { version: schemaVersion }; break
         case 'sheet.backupCopy': result = { url: `https://docs.google.com/spreadsheets/d/${spreadsheetId}/copy` }; break
-        case 'sheet.listTabs': result = ['_Metadata','Categories','Tags','Transactions_2026_11','Accounts','Holdings','Prices']; break
+        case 'sheet.listTabs': {
+          // Like the native gateway: one Transactions_YYYY_MM tab per month that holds rows.
+          const months = new Set([...transactions.map(item => item.date), ...legs.map(item => String(item.date ?? ''))].filter(date => /^\d{4}-\d{2}/.test(date)).map(date => `Transactions_${date.slice(0, 4)}_${date.slice(5, 7)}`))
+          result = ['_Metadata', 'Categories', 'Tags', ...[...months].sort(), 'Accounts', 'Holdings', 'Prices']
+          break
+        }
         case 'sheet.readWorkbook': result = { sheets: {} }; break
         case 'sheet.writeWorkbook': result = { written: Object.keys((payload as BridgeOperations['sheet.writeWorkbook']['payload']).workbook.sheets) }; break
         case 'transactions.createGroup': { const group = (payload as BridgeOperations['transactions.createGroup']['payload']).legs.map(leg => ({ id: createRandomId(), ...leg })); legs = [...legs, ...group]; result = { legs: group }; break }
@@ -172,6 +177,7 @@ export default function createMockBridge(): BridgeClient {
         case 'imports.meowjot': result = { cancelled: false, fileName: 'meowjot-export.csv', sourceRows: 476, imported: 462, duplicates: 9, skippedZeroAmount: 5 }; break
         case 'transactions.list': {
           const months = (payload as BridgeOperations['transactions.list']['payload']).utcMonths
+          if (!months.length || months.length > 12) throw new BridgeRequestError('INVALID_REQUEST', 'Check the details and try again.', { message: 'Invalid month range.' }, 'transactions.list')
           const legacy = transactions.filter((item) => months.includes(item.date.slice(0, 7).replace('-', '_')))
           const grouped = legs.filter((item) => typeof item.date === 'string' && months.includes(String(item.date).slice(0, 7).replace('-', '_'))).map((item) => {
             const row = item as Record<string, unknown>

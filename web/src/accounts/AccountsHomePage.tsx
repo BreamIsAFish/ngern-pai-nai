@@ -3,6 +3,7 @@ import bridge from '../bridge/client'
 import type { Account, Holding, Price } from '../bridge/types'
 import { latestPrice, realizedProfit, transferLabel, unrealized } from '../ledger/derived'
 import type { Transaction } from '../transactions/model'
+import type { ReportError } from '../ui/errorDetails'
 import { localDateValue } from '../transactions/time'
 import BottomNav from '../ui/BottomNav'
 import Icon from '../ui/Icon'
@@ -25,6 +26,7 @@ interface Props {
   onOpenSummary(): void
   onScanReceipt(): void
   onRefresh(): void
+  onError?: ReportError
   openManager?: boolean
   readOnly?: boolean
   monthPickerOpenInitially?: boolean
@@ -88,12 +90,13 @@ export default function AccountsHomePage(props: Props) {
     try {
       const [a, h, p, tabs] = await Promise.all([bridge.request('accounts.list', {}), bridge.request('holdings.list', {}), bridge.request('prices.list', {}), bridge.request('sheet.listTabs', {})])
       setAccounts(a); setHoldings(h); setPrices(p)
-      const current = new Date()
       const months = tabs.filter(name => /^Transactions_\d{4}_\d{2}$/.test(name)).map(name => name.replace('Transactions_', ''))
-      for (let y = current.getFullYear() - 10; y <= current.getFullYear(); y++) for (let m = 1; m <= (y === current.getFullYear() ? current.getMonth() + 1 : 12); m++) months.push(`${y}_${String(m).padStart(2, '0')}`)
-      const result = await bridge.request('transactions.list', { utcMonths: [...new Set(months)] })
-      setLedger(result.transactions)
-    } catch { /* Keep the last loaded view available. */ }
+      // The native gateway accepts at most 12 months per request.
+      const chunks: string[][] = []
+      for (let i = 0; i < months.length; i += 12) chunks.push(months.slice(i, i + 12))
+      const results = await Promise.all(chunks.map(utcMonths => bridge.request('transactions.list', { utcMonths })))
+      setLedger(results.flatMap(result => result.transactions))
+    } catch (caught) { props.onError?.(caught, 'Could not load your accounts.') /* Keep the last loaded view available. */ }
   }
   useEffect(() => { void reload() }, [])
   useEffect(() => {
@@ -210,7 +213,7 @@ export default function AccountsHomePage(props: Props) {
       if (editingGroupId) await bridge.request('transactions.updateGroup', { groupId: editingGroupId, legs })
       else await bridge.request('transactions.createGroup', { legs })
       setEditingGroupId(undefined); setEditingDate(undefined); setForm(null); setNote(''); await reload()
-    } catch { /* Error toast is owned by the app shell. */ }
+    } catch (caught) { props.onError?.(caught, 'Could not save.') }
   }
   const editGroup = (groupId: string) => {
     const legs = allLegs.filter(leg => leg.groupId === groupId)
@@ -233,7 +236,7 @@ export default function AccountsHomePage(props: Props) {
     const fx = Number(priceInputs['fx-usdthb'])
     if (fx > 0) rows.unshift({ holdingId: 'fx-usdthb', price: fx, priceCurrency: 'THB', source: 'manual', date })
     if (!rows.length) return
-    try { await bridge.request('prices.append', { prices: rows }); setPrices(current => [...current, ...rows]); setPriceInputs({}) } catch { /* Error toast is owned by the app shell. */ }
+    try { await bridge.request('prices.append', { prices: rows }); setPrices(current => [...current, ...rows]); setPriceInputs({}) } catch (caught) { props.onError?.(caught, 'Could not save prices.') }
   }
   const moveAccount = async (accountId: string, delta: -1 | 1) => {
     const ordered = [...accounts].sort((a, b) => a.order - b.order)

@@ -13,7 +13,8 @@ for (const nativeDetails of [false, true]) {
         const mock = createMockBridge();
         window.FlutterBridge = { postMessage(message) {
           const request = JSON.parse(message);
-          const result = request.operation === 'transactions.update'
+          // The account-first form saves through transactions.updateGroup.
+          const result = request.operation.startsWith('transactions.update')
             ? Promise.resolve({ id: request.id, ok: false, error: {
                 code: 'INVALID_REQUEST', message: 'Check the details and try again.',
                 ${nativeDetails ? "data: { type: 'FormatException', message: 'FormatException: Invalid transaction fields.', extra: 'Native diagnostic <detail>\\n' + 'Long detail '.repeat(100) }," : ''}
@@ -129,7 +130,8 @@ for (const operation of ['transactions.create', 'transactions.update']) {
         import { BridgeRequestError } from '/src/bridge/createNativeBridge.ts';
         const mock = createMockBridge();
         export default { request(operation, payload) {
-          if (operation === '${operation}') return Promise.reject(new BridgeRequestError(
+          // Legacy ops and the account-first group ops (createGroup/updateGroup) share the error path.
+          if (operation.startsWith('${operation}')) return Promise.reject(new BridgeRequestError(
             'DUPLICATE_RECEIPT', 'This receipt already exists.', { id: 'receipt-1' }, operation
           ));
           return mock.request(operation, payload);
