@@ -173,3 +173,71 @@ test('a negative balance is kept and shown in red', async ({ page }) => {
   await expect(card(page, 'cash').locator('.card-value')).toHaveText('−฿1,090')
   await expect(card(page, 'cash').locator('.card-value')).toHaveClass(/negative/)
 })
+
+test('the Summary boundary counts transfers only when both accounts are included', async ({ page }) => {
+  await page.getByRole('button', { name: 'Summary' }).click()
+  await page.getByRole('button', { name: 'Previous month' }).click()
+
+  await expect(page.getByRole('img', { name: 'expense total ฿560' })).toBeVisible()
+  await expect(page.locator('.summary-lines')).toContainText('Moved out of counted accounts ฿6,005')
+
+  await page.locator('.boundary-toggle').click()
+  await page.getByRole('switch', { name: 'Count Dime' }).check()
+  await page.getByRole('tab', { name: 'Transfers' }).click()
+
+  await expect(page.getByRole('img', { name: 'transfer total ฿5,000' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'No tag, 3 entries, ฿5,000' })).toBeVisible()
+  await expect(page.locator('.summary-total-copy')).toContainText('not counted')
+  await page.getByRole('button', { name: 'No tag, 3 entries, ฿5,000' }).click()
+  await expect(page.locator('.summary-drill')).toContainText('Dime top-up')
+})
+
+test('editing a Remove into a Move reduces spending and adds to Cash', async ({ page }) => {
+  await page.getByRole('button', { name: 'Previous month' }).click()
+  await selectCard(page, 'KBank')
+  await page.locator('.activity-row').filter({ hasText: 'Grab' }).click()
+
+  const form = page.getByRole('dialog', { name: 'Edit transaction' })
+  await form.getByRole('tab', { name: 'Move', exact: true }).click()
+  await form.getByLabel('To account').selectOption('cash')
+  await save(form)
+  await expect(form).toBeHidden()
+
+  const grab = page.locator('.activity-row').filter({ hasText: 'Grab' })
+  await expect(grab).toContainText('Not counted')
+
+  await selectCard(page, 'All')
+  await expect(page.locator('.ledger-totals')).toContainText('Spent฿375')
+  await expect(card(page, 'cash').locator('.card-value')).toHaveText('฿1,095')
+})
+
+test('a failed add keeps the form and does not add a row', async ({ page }) => {
+  await page.goto('/?visual=add-expense-create-error')
+  await page.addStyleTag({ content: '.vc-switch, #__vconsole { display: none !important; }' })
+  const form = page.getByRole('dialog', { name: 'Add transaction' })
+  await expect(form).toBeVisible()
+  const rowCount = await page.locator('.activity-row').count()
+  await form.getByLabel('Remove from amount').fill('120')
+  await save(form)
+
+  await expect(page.getByRole('alert')).toContainText('Could not create transaction.')
+  await expect(form).toBeVisible()
+  await expect(form.getByLabel('Remove from amount')).toHaveValue('120')
+  await form.locator('.sheet-close').click()
+  await expect(page.locator('.activity-row')).toHaveCount(rowCount)
+})
+
+test('a failed delete keeps the transaction listed', async ({ page }) => {
+  await page.goto('/?visual=edit-transaction-delete-error')
+  await page.addStyleTag({ content: '.vc-switch, #__vconsole { display: none !important; }' })
+  const form = page.getByRole('dialog', { name: 'Edit transaction' })
+  await expect(form).toBeVisible()
+  const note = await form.getByLabel('Note').inputValue()
+
+  await form.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('alertdialog', { name: 'Delete this transaction?' }).getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByRole('alert')).toContainText('Could not delete transaction.')
+  await expect(form).toBeVisible()
+  await form.locator('.sheet-close').click()
+  await expect(page.locator('.activity-row').filter({ hasText: note })).toHaveCount(1)
+})

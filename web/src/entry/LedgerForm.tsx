@@ -115,7 +115,7 @@ export default function LedgerForm({ accounts, holdings, categories, tags, prici
     if (!group) return
     setSaving(true)
     try { await bridge.request('transactions.deleteGroup', { groupId: group.groupId }); setConfirmDelete(false); await onSaved('Transaction deleted.') }
-    catch (caught) { onError(caught, 'Could not delete the transaction.') }
+    catch (caught) { setConfirmDelete(false); onError(caught, 'Could not delete the transaction.') }
     finally { setSaving(false) }
   }
   const createHolding = async (input: HoldingInput) => {
