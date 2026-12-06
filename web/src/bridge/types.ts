@@ -102,9 +102,11 @@ export interface BridgeOperations {
   'accounts.list': { payload: Record<string, never>; result: Account[] }
   'accounts.create': { payload: { account: Omit<Account, 'accountId'> & { accountId?: string } }; result: Account }
   'accounts.update': { payload: { accountId: string; account: Partial<Account> }; result: Account }
+  'accounts.delete': { payload: { accountId: string }; result: { accountId: string } }
   'holdings.list': { payload: Record<string, never>; result: Holding[] }
   'holdings.create': { payload: { holding: Omit<Holding, 'holdingId'> & { holdingId?: string } }; result: Holding }
   'holdings.update': { payload: { holdingId: string; holding: Partial<Holding> }; result: Holding }
+  'holdings.delete': { payload: { holdingId: string }; result: { holdingId: string } }
   'prices.list': { payload: { holdingIds?: string[] }; result: Price[] }
   'prices.append': { payload: { prices: Price[] }; result: { appended: number } }
   'categories.list': { payload: Record<string, never>; result: Category[] }

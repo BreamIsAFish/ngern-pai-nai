@@ -462,6 +462,105 @@ class SheetsGateway {
       'track_profit': input['trackProfit'] == true ? 'TRUE' : 'FALSE',
   });
 
+  Future<void> deleteAccount(String id) async {
+    final accountRows = await _readRows(
+      'Accounts',
+      'A2:F',
+      headers: accountHeaders,
+    );
+    final accountIndex = accountRows.indexWhere(
+      (row) => row.isNotEmpty && row[0].toString() == id,
+    );
+    if (accountIndex < 0) throw const ItemNotFound();
+    final holdingRows = await _readRows(
+      'Holdings',
+      'A2:I',
+      headers: holdingHeaders,
+    );
+    final owned = <({String id, int rowNumber})>[];
+    for (var index = 0; index < holdingRows.length; index++) {
+      final row = holdingRows[index];
+      if (row.length > 1 && row[1].toString() == id) {
+        owned.add((id: row[0].toString(), rowNumber: index + 2));
+      }
+    }
+    final holdingIds = owned.map((holding) => holding.id).toSet();
+    final references = await _transactionReferences(
+      accountId: id,
+      holdingIds: holdingIds,
+    );
+    if (references > 0) throw ItemInUse(references);
+
+    for (final holding in owned.reversed) {
+      await _deleteKnownRow('Holdings', holding.rowNumber);
+    }
+    await _deleteKnownRow('Accounts', accountIndex + 2);
+  }
+
+  Future<void> deleteHolding(String id) async {
+    final rows = await _readRows('Holdings', 'A2:I', headers: holdingHeaders);
+    final index = rows.indexWhere(
+      (row) => row.isNotEmpty && row[0].toString() == id,
+    );
+    if (index < 0) throw const ItemNotFound();
+    final references = await _transactionReferences(holdingIds: {id});
+    if (references > 0) throw ItemInUse(references);
+    await _deleteKnownRow('Holdings', index + 2);
+  }
+
+  Future<int> _transactionReferences({
+    String? accountId,
+    Set<String> holdingIds = const {},
+  }) async {
+    final tabs = (await listTabs()).where(
+      (title) => RegExp(r'^Transactions_\d{4}_\d{2}$').hasMatch(title),
+    );
+    if (tabs.isEmpty) return 0;
+    final spreadsheetId = await _requireSpreadsheetId();
+    final client = await _auth.authenticatedClient();
+    var count = 0;
+    try {
+      final api = sheets.SheetsApi(client);
+      for (final title in tabs) {
+        final values = (await api.spreadsheets.values.get(
+          spreadsheetId,
+          "'$title'",
+        )).values;
+        if (values == null || values.length < 2) continue;
+        count += transactionReferenceCount(
+          rows: values,
+          accountId: accountId,
+          holdingIds: holdingIds,
+        );
+      }
+    } finally {
+      client.close();
+    }
+    return count;
+  }
+
+  @visibleForTesting
+  static int transactionReferenceCount({
+    required List<List<Object?>> rows,
+    String? accountId,
+    Set<String> holdingIds = const {},
+  }) {
+    if (rows.length < 2) return 0;
+    final headers = rows.first.map((value) => value?.toString() ?? '').toList();
+    final accountColumn = headers.indexOf('account_id');
+    final holdingColumn = headers.indexOf('holding_id');
+    return rows.skip(1).where((row) {
+      final account = accountColumn >= 0 && accountColumn < row.length
+          ? row[accountColumn]?.toString()
+          : null;
+      final holding = holdingColumn >= 0 && holdingColumn < row.length
+          ? row[holdingColumn]?.toString()
+          : null;
+      return (accountId != null && account == accountId) ||
+          (holding != null && holdingIds.contains(holding));
+    }).length;
+  }
+
   String _holdingTrackProfit(Map<String, dynamic> row) {
     if (row['trackProfit'] is bool) {
       return row['trackProfit'] == true ? 'TRUE' : 'FALSE';
@@ -2109,6 +2208,12 @@ class TransactionNotFound implements Exception {
 
 class ItemNotFound implements Exception {
   const ItemNotFound();
+}
+
+class ItemInUse implements Exception {
+  const ItemInUse(this.count);
+
+  final int count;
 }
 
 class ItemLocked implements Exception {

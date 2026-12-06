@@ -19,10 +19,12 @@ interface Props {
   onClose(): void
   onSave(input: HoldingInput): void
   onArchive?(archived: boolean): void
+  deleteBlockedCount?: number
+  onDelete?(): void
 }
 
 /** Add or edit one holding: what it is, how it is priced, and whether its profit is tracked. */
-export default function HoldingForm({ accounts, holding, accountId, busy, level = 1, onClose, onSave, onArchive }: Props) {
+export default function HoldingForm({ accounts, holding, accountId, busy, level = 1, onClose, onSave, onArchive, deleteBlockedCount = 0, onDelete }: Props) {
   const active = accounts.filter(account => !account.archived || account.accountId === holding?.accountId)
   const [account, setAccount] = useState(holding?.accountId ?? accountId ?? active[0]?.accountId ?? '')
   const [symbol, setSymbol] = useState(holding?.symbol ?? '')
@@ -58,5 +60,7 @@ export default function HoldingForm({ accounts, holding, accountId, busy, level 
       <input aria-label="Track profit" checked={track} onChange={event => { setTrack(event.target.checked); setTrackTouched(true) }} role="switch" type="checkbox" />
     </label>
     {holding && onArchive && <button className="ghost-action wide" disabled={busy} onClick={() => onArchive(!holding.archived)} type="button">{holding.archived ? 'Restore holding' : 'Archive holding'}</button>}
+    {holding && deleteBlockedCount > 0 && <p className="form-hint">Has {deleteBlockedCount} transactions — archive it to hide it and keep history</p>}
+    {holding && deleteBlockedCount === 0 && onDelete && <button className="danger-action wide" disabled={busy} onClick={onDelete} type="button">Delete holding</button>}
   </Sheet>
 }

@@ -71,7 +71,7 @@ export default function createMockBridge(): BridgeClient {
   return {
     async request<Operation extends BridgeOperation>(operation: Operation, payload: BridgeOperations[Operation]['payload']): Promise<BridgeOperations[Operation]['result']> {
       await new Promise((resolve) => window.setTimeout(resolve, 80))
-      const writes = operation.startsWith('transactions.create') || operation.startsWith('transactions.update') || operation.startsWith('transactions.delete') || operation.startsWith('accounts.create') || operation.startsWith('accounts.update') || operation.startsWith('holdings.create') || operation.startsWith('holdings.update') || operation.startsWith('categories.create') || operation.startsWith('categories.update') || operation.startsWith('categories.delete') || operation.startsWith('tags.create') || operation.startsWith('tags.update') || operation.startsWith('tags.delete') || operation === 'prices.append' || operation === 'imports.meowjot' || operation === 'receipts.process' || operation === 'schema.acquireLock' || operation === 'schema.releaseLock' || operation === 'schema.setVersion' || operation === 'sheet.writeWorkbook'
+      const writes = operation.startsWith('transactions.create') || operation.startsWith('transactions.update') || operation.startsWith('transactions.delete') || operation.startsWith('accounts.create') || operation.startsWith('accounts.update') || operation.startsWith('accounts.delete') || operation.startsWith('holdings.create') || operation.startsWith('holdings.update') || operation.startsWith('holdings.delete') || operation.startsWith('categories.create') || operation.startsWith('categories.update') || operation.startsWith('categories.delete') || operation.startsWith('tags.create') || operation.startsWith('tags.update') || operation.startsWith('tags.delete') || operation === 'prices.append' || operation === 'imports.meowjot' || operation === 'receipts.process' || operation === 'schema.acquireLock' || operation === 'schema.releaseLock' || operation === 'schema.setVersion' || operation === 'sheet.writeWorkbook'
       if (schemaVersion > 4 && writes) throw new BridgeRequestError('UPDATE_REQUIRED', 'This sheet uses a newer schema. Update the app to make changes.', undefined, operation)
       if (schemaVersion < 4 && (operation.startsWith('transactions.') || operation.startsWith('accounts.') || operation.startsWith('holdings.') || operation.startsWith('categories.') || operation.startsWith('tags.') || operation === 'prices.append' || operation === 'imports.meowjot' || operation === 'receipts.process')) throw new BridgeRequestError('MIGRATION_REQUIRED', 'Upgrade your sheet before making changes.', undefined, operation)
       let result: unknown
@@ -104,9 +104,27 @@ export default function createMockBridge(): BridgeClient {
         case 'accounts.list': result = [...accounts]; break
         case 'accounts.create': { const input = (payload as BridgeOperations['accounts.create']['payload']).account; const base = input.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'account'; let accountId = input.accountId ?? base; let suffix = 2; while (accounts.some(item => item.accountId === accountId)) accountId = `${base}-${suffix++}`; const account = { ...input, accountId } as Account; accounts = [...accounts, account]; result = account; break }
         case 'accounts.update': { const update = payload as BridgeOperations['accounts.update']['payload']; accounts = accounts.map(item => item.accountId === update.accountId ? { ...item, ...update.account } : item); result = accounts.find(item => item.accountId === update.accountId); break }
+        case 'accounts.delete': {
+          const { accountId } = payload as BridgeOperations['accounts.delete']['payload']
+          const holdingIds = new Set(holdings.filter(item => item.accountId === accountId).map(item => item.holdingId))
+          const referenced = [...legs, ...transactions].filter(item => item.accountId === accountId || holdingIds.has(String(item.holdingId ?? '')))
+          if (referenced.length) throw new BridgeRequestError('IN_USE', 'This account has transactions and cannot be deleted.', { count: referenced.length }, operation)
+          accounts = accounts.filter(item => item.accountId !== accountId)
+          holdings = holdings.filter(item => item.accountId !== accountId)
+          result = { accountId }
+          break
+        }
         case 'holdings.list': result = [...holdings]; break
         case 'holdings.create': { const input = (payload as BridgeOperations['holdings.create']['payload']).holding; const holding = { ...input, holdingId: input.holdingId ?? createRandomId(), trackProfit: input.trackProfit ?? (input.assetClass === 'us_stock' || input.assetClass === 'gold' || input.assetClass === 'other' || (input.assetClass === 'cash' && input.priceCurrency.toUpperCase() !== 'THB')) } as Holding; holdings = [...holdings, holding]; result = holding; break }
         case 'holdings.update': { const update = payload as BridgeOperations['holdings.update']['payload']; holdings = holdings.map(item => item.holdingId === update.holdingId ? { ...item, ...update.holding } : item); result = holdings.find(item => item.holdingId === update.holdingId); break }
+        case 'holdings.delete': {
+          const { holdingId } = payload as BridgeOperations['holdings.delete']['payload']
+          const referenced = [...legs, ...transactions].filter(item => item.holdingId === holdingId)
+          if (referenced.length) throw new BridgeRequestError('IN_USE', 'This holding has transactions and cannot be deleted.', { count: referenced.length }, operation)
+          holdings = holdings.filter(item => item.holdingId !== holdingId)
+          result = { holdingId }
+          break
+        }
         case 'prices.list': { const ids = (payload as BridgeOperations['prices.list']['payload']).holdingIds; result = prices.filter(price => !ids || ids.includes(price.holdingId)); break }
         case 'prices.append': { const added = (payload as BridgeOperations['prices.append']['payload']).prices; prices = [...prices, ...added]; result = { appended: added.length }; break }
         case 'ai.getStatus': result = { provider: 'openai', providerName: 'OpenAI', configured: aiConfigured, verified: aiConfigured, model: 'gpt-6-luna', privacyNoticeSeen }; break

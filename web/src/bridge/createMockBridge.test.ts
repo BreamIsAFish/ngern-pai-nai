@@ -69,4 +69,28 @@ describe('account and investment sample data', () => {
     await expect(bridge.request('accounts.create', { account: { name: 'Later', baseCurrency: 'THB', inDefaultBoundary: false, order: 6, archived: false } }))
       .rejects.toMatchObject({ code: 'UPDATE_REQUIRED' })
   })
+
+  it('refuses to delete accounts and holdings referenced by transaction legs', async () => {
+    const bridge = createMockBridge()
+
+    await expect(bridge.request('accounts.delete', { accountId: 'kbank' }))
+      .rejects.toMatchObject({ code: 'IN_USE' })
+    await expect(bridge.request('holdings.delete', { holdingId: 'dime-nvda' }))
+      .rejects.toMatchObject({ code: 'IN_USE' })
+  })
+
+  it('deletes an unused account together with its holdings', async () => {
+    const bridge = createMockBridge()
+    const account = await bridge.request('accounts.create', {
+      account: { name: 'Unused', baseCurrency: 'THB', inDefaultBoundary: false, order: 9, archived: false },
+    })
+    await bridge.request('holdings.create', {
+      holding: { accountId: account.accountId, symbol: 'TEST', name: 'Test', unit: '', priceCurrency: 'THB', assetClass: 'th_stock', archived: false, trackProfit: false },
+    })
+
+    await expect(bridge.request('accounts.delete', { accountId: account.accountId }))
+      .resolves.toEqual({ accountId: account.accountId })
+    expect((await bridge.request('accounts.list', {})).some(item => item.accountId === account.accountId)).toBe(false)
+    expect((await bridge.request('holdings.list', {})).some(item => item.accountId === account.accountId)).toBe(false)
+  })
 })

@@ -111,16 +111,64 @@ test('a buy with an additional cost saves the cost with the group and can be edi
   await expect(page.locator('.activity-row').filter({ hasText: 'Weekly buy' })).toHaveCount(0)
 })
 
-test('adds an account from the carousel with an in-app form', async ({ page }) => {
+test('Manage accounts opens one manager and Back returns with Activity selection unchanged', async ({ page }) => {
+  await selectCard(page, 'Dime')
+  await page.getByRole('tab', { name: 'Activity' }).click()
+  await page.locator('[data-add-card]').evaluate(element => element.scrollIntoView({ inline: 'center', block: 'nearest' }))
+  await expect(async () => {
+    const box = await page.locator('[data-add-card]').boundingBox()
+    expect(Math.abs(box!.x + box!.width / 2 - 201)).toBeLessThan(4)
+  }).toPass()
+  await expect(card(page, 'dime')).toHaveAttribute('aria-pressed', 'true')
   await page.locator('[data-add-card]').click()
-  const form = page.getByRole('dialog', { name: 'New account' })
-  await form.getByRole('button', { name: 'Add account' }).click()
-  await expect(form.getByText('Enter a name')).toBeVisible()
-  await form.getByLabel('Account name').fill('Krungsri')
-  await form.getByRole('button', { name: 'Add account' }).click()
-  await expect(form).toBeHidden()
-  await expect(card(page, 'krungsri')).toHaveAttribute('aria-pressed', 'true')
-  await expect(card(page, 'krungsri')).toContainText('฿0 this month')
+  await expect(page.getByRole('heading', { name: 'Accounts & holdings' })).toBeVisible()
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(card(page, 'dime')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.account-carousel')).toContainText('Manage accounts')
+  await expect(page.locator('.activity-row').first()).toBeVisible()
+})
+
+test('accounts without transactions can add and delete holdings and accounts', async ({ page }) => {
+  await page.locator('[data-add-card]').click()
+  await page.getByRole('button', { name: '+ Add account' }).click()
+  const accountForm = page.getByRole('dialog', { name: 'New account' })
+  await accountForm.getByLabel('Account name').fill('Temporary')
+  await accountForm.getByRole('button', { name: 'Add account' }).click()
+  await expect(accountForm).toBeHidden()
+
+  const accountRegion = page.getByRole('region', { name: 'Temporary' })
+  await accountRegion.getByRole('button', { name: '+ Add holding' }).click()
+  const holdingForm = page.getByRole('dialog', { name: 'New holding' })
+  await holdingForm.getByLabel('Symbol').fill('unit-test')
+  await holdingForm.getByRole('button', { name: 'Save holding' }).click()
+  await expect(holdingForm).toBeHidden()
+
+  await accountRegion.getByRole('button', { name: /UNIT-TEST/ }).click()
+  const editHolding = page.getByRole('dialog', { name: 'Edit holding' })
+  await editHolding.getByLabel('Unit').fill('shares')
+  await editHolding.getByRole('button', { name: 'Save holding' }).click()
+  await expect(accountRegion).toContainText('shares')
+  await accountRegion.getByRole('button', { name: /UNIT-TEST/ }).click()
+  await page.getByRole('dialog', { name: 'Edit holding' }).getByRole('button', { name: 'Delete holding' }).click()
+  await page.getByRole('alertdialog', { name: "Delete UNIT-TEST? This can't be undone." }).getByRole('button', { name: 'Delete' }).click()
+  await expect(accountRegion).not.toContainText('UNIT-TEST')
+
+  await accountRegion.locator('.manager-account-name').click()
+  await page.getByRole('dialog', { name: 'Edit account' }).getByRole('button', { name: 'Delete account' }).click()
+  await page.getByRole('alertdialog', { name: "Delete Temporary? This can't be undone." }).getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByRole('region', { name: 'Temporary' })).toHaveCount(0)
+})
+
+test('KBank with transactions can be archived but not deleted', async ({ page }) => {
+  await page.locator('[data-add-card]').click()
+  await page.getByRole('region', { name: 'KBank' }).locator('.manager-account-name').click()
+  const form = page.getByRole('dialog', { name: 'Edit account' })
+  await expect(form).toContainText(/Has \d+ transactions — archive it to hide it and keep history/)
+  await expect(form.getByRole('button', { name: 'Delete account' })).toHaveCount(0)
+  await form.getByRole('button', { name: 'Archive account' }).click()
+  await expect(page.getByRole('region', { name: 'KBank' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(card(page, 'kbank')).toHaveCount(0)
 })
 
 test('adds a holding with Track profit from Accounts & holdings', async ({ page }) => {

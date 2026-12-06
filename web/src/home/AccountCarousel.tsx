@@ -47,6 +47,8 @@ export default function AccountCarousel({ cards, selected, readOnly, onSelect, o
     const container = scroller.current
     if (!container || programmatic.current) return
     const middle = container.scrollLeft + container.clientWidth / 2
+    const manage = container.querySelector<HTMLElement>('[data-add-card]')
+    if (manage && Math.abs(manage.offsetLeft + manage.clientWidth / 2 - middle) < Math.min(...[...container.querySelectorAll<HTMLElement>('[data-account]')].map(item => Math.abs(item.offsetLeft + item.clientWidth / 2 - middle)))) return
     const nearest = [...container.querySelectorAll<HTMLElement>('[data-account]')]
       .sort((a, b) => Math.abs(a.offsetLeft + a.clientWidth / 2 - middle) - Math.abs(b.offsetLeft + b.clientWidth / 2 - middle))[0]
     const id = nearest?.dataset.account
@@ -70,8 +72,8 @@ export default function AccountCarousel({ cards, selected, readOnly, onSelect, o
           <small className={`card-change ${card.change < -0.004 ? 'negative' : card.change > 0.004 ? 'positive' : ''}`}>{signedThb(card.change)} this month</small>
         </button>
       })}
-      <button className="account-card add-account-card" data-add-card="true" disabled={readOnly} onClick={onAddAccount} type="button"><span>+ Add account</span></button>
+      <button aria-label="Manage accounts" className="account-card add-account-card" data-add-card="true" disabled={readOnly} onClick={onAddAccount} type="button"><span>Manage accounts</span><small>Add, edit or delete</small></button>
     </section>
-    <div aria-label="Select account" className="account-dots">{cards.map(card => <button aria-label={card.name} aria-current={card.id === selected} className={card.id === selected ? 'active' : ''} key={card.id} onClick={() => onSelect(card.id)} type="button" />)}</div>
+    <div aria-label="Select account" className="account-dots">{cards.map(card => <button aria-label={card.name} aria-current={card.id === selected} className={card.id === selected ? 'active' : ''} key={card.id} onClick={() => onSelect(card.id)} type="button" />)}<button aria-label="Manage accounts" onClick={onAddAccount} type="button" /></div>
   </>
 }

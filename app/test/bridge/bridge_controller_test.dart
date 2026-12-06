@@ -131,6 +131,76 @@ void main() {
       });
     },
   );
+
+  for (final entry in [
+    ('accounts.delete', 'accountId', 'bank-1'),
+    ('holdings.delete', 'holdingId', 'holding-1'),
+  ]) {
+    test('routes ${entry.$1} as a write and returns the deleted id', () async {
+      final sheets = _RecordingSheets();
+      final controller = BridgeController(
+        auth: GoogleAuthService(),
+        sheets: sheets,
+      );
+      final response = await controller.handleMessage(
+        jsonEncode({
+          'id': 'delete-request',
+          'operation': entry.$1,
+          'payload': {entry.$2: entry.$3},
+        }),
+      );
+
+      expect(response.toJson()['ok'], isTrue);
+      expect(response.toJson()['data'], {entry.$2: entry.$3});
+      expect(sheets.deletedId, entry.$3);
+    });
+  }
+
+  test('returns IN_USE when a ledger item has transaction history', () async {
+    final sheets = _RecordingSheets()..failure = const ItemInUse(3);
+    final controller = BridgeController(
+      auth: GoogleAuthService(),
+      sheets: sheets,
+    );
+    final response = await controller.handleMessage(
+      jsonEncode({
+        'id': 'delete-in-use',
+        'operation': 'holdings.delete',
+        'payload': {'holdingId': 'nvda'},
+      }),
+    );
+
+    expect(response.toJson()['error'], {
+      'code': 'IN_USE',
+      'message':
+          'This item has 3 transactions and cannot be deleted. Archive it to keep history.',
+    });
+  });
+
+  test(
+    'blocks delete operations when the sheet requires an app update',
+    () async {
+      final sheets = _RecordingSheets()..schemaVersion = 5;
+      final controller = BridgeController(
+        auth: GoogleAuthService(),
+        sheets: sheets,
+      );
+      final response = await controller.handleMessage(
+        jsonEncode({
+          'id': 'delete-readonly',
+          'operation': 'accounts.delete',
+          'payload': {'accountId': 'bank-1'},
+        }),
+      );
+
+      expect(response.toJson()['error'], {
+        'code': 'UPDATE_REQUIRED',
+        'message':
+            'This sheet uses a newer schema. Update the app to make changes.',
+      });
+      expect(sheets.deletedId, isNull);
+    },
+  );
 }
 
 class _RecordingSheets extends SheetsGateway {
@@ -141,6 +211,14 @@ class _RecordingSheets extends SheetsGateway {
   String? receivedMonth;
   TransactionRecord? saved;
   Object? failure;
+  String? deletedId;
+  int schemaVersion = 4;
+
+  @override
+  Future<Map<String, Object?>> schemaInfo() async => {
+    'version': schemaVersion,
+    'latest': 4,
+  };
 
   @override
   Future<TransactionRecord> updateTransaction({
@@ -157,5 +235,17 @@ class _RecordingSheets extends SheetsGateway {
       createdAt: DateTime.utc(2025, 9, 17),
       updatedAt: DateTime.utc(2025, 9, 18),
     );
+  }
+
+  @override
+  Future<void> deleteAccount(String id) async {
+    if (failure != null) throw failure!;
+    deletedId = id;
+  }
+
+  @override
+  Future<void> deleteHolding(String id) async {
+    if (failure != null) throw failure!;
+    deletedId = id;
   }
 }

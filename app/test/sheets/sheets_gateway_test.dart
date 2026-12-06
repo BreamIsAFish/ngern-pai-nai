@@ -19,4 +19,46 @@ void main() {
     expect(SheetsGateway.isFileTrashed(drive.File(trashed: false)), isFalse);
     expect(SheetsGateway.isFileTrashed(drive.File()), isFalse);
   });
+
+  test(
+    'counts transaction references using headers in any saved tab shape',
+    () {
+      final currentRows = <List<Object?>>[
+        ['id', 'account_id', 'holding_id'],
+        ['tx-1', 'kbank', 'cash-thb'],
+        ['tx-2', 'dime', 'nvda'],
+        ['tx-3', 'kbank', 'nvda'],
+      ];
+      final legacyRows = <List<Object?>>[
+        ['id', 'note', 'holding_id', 'account_id'],
+        ['old-1', 'Buy', 'nvda', 'dime'],
+      ];
+
+      expect(
+        SheetsGateway.transactionReferenceCount(
+          rows: currentRows,
+          accountId: 'kbank',
+        ),
+        2,
+      );
+      expect(
+        SheetsGateway.transactionReferenceCount(
+          rows: currentRows,
+          holdingIds: {'nvda'},
+        ),
+        2,
+      );
+      expect(
+        SheetsGateway.transactionReferenceCount(
+          rows: legacyRows,
+          holdingIds: {'nvda'},
+        ),
+        1,
+      );
+      expect(
+        SheetsGateway.transactionReferenceCount(rows: [currentRows.first]),
+        0,
+      );
+    },
+  );
 }

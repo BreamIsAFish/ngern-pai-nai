@@ -122,6 +122,12 @@ class BridgeController {
       );
     } on ItemNotFound {
       return _failure(requestId, 'NOT_FOUND', 'That item no longer exists.');
+    } on ItemInUse catch (error) {
+      return _failure(
+        requestId,
+        'IN_USE',
+        'This item has ${error.count} transaction${error.count == 1 ? '' : 's'} and cannot be deleted. Archive it to keep history.',
+      );
     } on ItemLocked {
       return _failure(
         requestId,
@@ -212,9 +218,11 @@ class BridgeController {
       'accounts.list' => _listLedgerTable('accounts'),
       'accounts.create' => _createLedgerItem(request.payload, 'account'),
       'accounts.update' => _updateLedgerItem(request.payload, 'account'),
+      'accounts.delete' => _deleteLedgerItem(request.payload, 'account'),
       'holdings.list' => _listLedgerTable('holdings'),
       'holdings.create' => _createLedgerItem(request.payload, 'holding'),
       'holdings.update' => _updateLedgerItem(request.payload, 'holding'),
+      'holdings.delete' => _deleteLedgerItem(request.payload, 'holding'),
       'prices.list' => _listPrices(request.payload),
       'prices.append' => _appendPrices(request.payload),
       'categories.list' => _listCategories(),
@@ -245,8 +253,10 @@ class BridgeController {
       operation == 'sheet.writeWorkbook' ||
       operation.startsWith('accounts.create') ||
       operation.startsWith('accounts.update') ||
+      operation.startsWith('accounts.delete') ||
       operation.startsWith('holdings.create') ||
       operation.startsWith('holdings.update') ||
+      operation.startsWith('holdings.delete') ||
       operation == 'prices.append' ||
       operation == 'imports.meowjot' ||
       operation == 'receipts.process';
@@ -551,6 +561,20 @@ class BridgeController {
         ? await _sheets.updateAccount(id, input)
         : await _sheets.updateHolding(id, input);
     return _wireFields(row, kind == 'account' ? 'accounts' : 'holdings');
+  }
+
+  Future<Map<String, dynamic>> _deleteLedgerItem(
+    Map<String, dynamic> payload,
+    String kind,
+  ) async {
+    final idKey = kind == 'account' ? 'accountId' : 'holdingId';
+    final id = _requiredString(payload, idKey);
+    if (kind == 'account') {
+      await _sheets.deleteAccount(id);
+    } else {
+      await _sheets.deleteHolding(id);
+    }
+    return {idKey: id};
   }
 
   Future<List<Map<String, dynamic>>> _listPrices(

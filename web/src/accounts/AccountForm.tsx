@@ -9,10 +9,12 @@ interface Props {
   onClose(): void
   onSave(input: NewAccount): void
   onArchive?(archived: boolean): void
+  deleteBlockedCount?: number
+  onDelete?(): void
 }
 
 /** Add or edit an account. A new account gets a cash holding in its currency. */
-export default function AccountForm({ account, busy, onClose, onSave, onArchive }: Props) {
+export default function AccountForm({ account, busy, onClose, onSave, onArchive, deleteBlockedCount = 0, onDelete }: Props) {
   const [name, setName] = useState(account?.name ?? '')
   const [currency, setCurrency] = useState(account?.baseCurrency ?? 'THB')
   const [boundary, setBoundary] = useState(account?.inDefaultBoundary ?? true)
@@ -31,5 +33,7 @@ export default function AccountForm({ account, busy, onClose, onSave, onArchive 
     </label>
     {!account && <p className="form-hint">A {currency} cash holding is added to the account.</p>}
     {account && onArchive && <button className="ghost-action wide" disabled={busy} onClick={() => onArchive(!account.archived)} type="button">{account.archived ? 'Restore account' : 'Archive account'}</button>}
+    {account && deleteBlockedCount > 0 && <p className="form-hint">Has {deleteBlockedCount} transactions — archive it to hide it and keep history</p>}
+    {account && deleteBlockedCount === 0 && onDelete && <button className="danger-action wide" disabled={busy} onClick={onDelete} type="button">Delete account</button>}
   </Sheet>
 }
