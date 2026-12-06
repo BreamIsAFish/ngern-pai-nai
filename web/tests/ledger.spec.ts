@@ -150,6 +150,21 @@ test('Profit follows the selected card', async ({ page }) => {
   await expect(page.getByText(/No tracked holdings here/)).toBeVisible()
 })
 
+test('price inputs explain how to update prices', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Profit' }).click()
+  const nvdaPrice = page.getByLabel('NVDA price')
+  const hint = page.getByText('Type a new price for any holding, then save.')
+  const savePrices = page.getByRole('button', { name: 'Save prices' })
+
+  await expect(nvdaPrice).toHaveAttribute('placeholder', 'New price')
+  await expect(hint).toBeVisible()
+  await expect(savePrices).toBeDisabled()
+
+  await nvdaPrice.fill('250')
+  await expect(hint).toBeHidden()
+  await expect(savePrices).toBeEnabled()
+})
+
 test('a negative balance is kept and shown in red', async ({ page }) => {
   await selectCard(page, 'Cash')
   const form = await openAdd(page)

@@ -42,6 +42,7 @@ export default function ProfitView({ scope, end, pricing, holdings, readOnly, on
     return quoteAt(id, today, pricing)
   }
   const filled = priceRows.filter(row => Number(inputs[row.id]) > 0)
+  const hasInput = priceRows.some(row => (inputs[row.id] ?? '').trim().length > 0)
   const save = async () => {
     if (!filled.length) return
     setSaving(true)
@@ -77,9 +78,10 @@ export default function ProfitView({ scope, end, pricing, holdings, readOnly, on
         const quote = latest(row.id)
         return <label className="price-row" key={row.id}>
           <span><strong>{row.label}</strong><small>{quote ? `${money(quote.price, quote.currency)} · ${shortDate(quote.date)}` : 'No price yet'}</small></span>
-          <input aria-label={`${row.label} price`} disabled={readOnly} inputMode="decimal" placeholder={quote ? String(Number(quote.price.toFixed(4))) : row.currency === 'USD' ? '$0.00' : '฿0.00'} value={inputs[row.id] ?? ''} onChange={event => setInputs(current => ({ ...current, [row.id]: event.target.value }))} />
+          <input aria-label={`${row.label} price`} disabled={readOnly} inputMode="decimal" placeholder="New price" value={inputs[row.id] ?? ''} onChange={event => setInputs(current => ({ ...current, [row.id]: event.target.value }))} />
         </label>
       })}</div>
+      {!hasInput && <p className="price-hint">Type a new price for any holding, then save.</p>}
       <button className="primary-action wide" disabled={readOnly || saving || !filled.length} onClick={() => void save()} type="button">{saving ? 'Saving…' : 'Save prices'}</button>
     </>}
   </section>
