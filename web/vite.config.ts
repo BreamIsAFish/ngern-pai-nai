@@ -48,6 +48,8 @@ export default defineConfig({
       },
     },
   ],
+  // The iPhone test build loads the preview by the Mac's Bonjour name (<name>.local), which survives IP changes.
+  preview: { allowedHosts: ['.local'] },
   test: {
     include: ['src/**/*.test.ts'],
   },
