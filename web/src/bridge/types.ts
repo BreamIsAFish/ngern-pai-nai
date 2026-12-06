@@ -15,7 +15,7 @@ export interface AppStatus {
 }
 
 export interface Account { accountId: string; name: string; baseCurrency: string; inDefaultBoundary: boolean; order: number; archived: boolean }
-export interface Holding { holdingId: string; accountId: string | null; symbol: string; name: string; unit: string; priceCurrency: string; assetClass: string; archived: boolean }
+export interface Holding { holdingId: string; accountId: string | null; symbol: string; name: string; unit: string; priceCurrency: string; assetClass: string; archived: boolean; trackProfit: boolean }
 export interface Price { date: string; holdingId: string; price: number; priceCurrency: string; source: 'trade' | 'manual' }
 export interface WorkbookSnapshot { sheets: Record<string, string[][]> }
 

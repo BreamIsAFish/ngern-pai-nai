@@ -95,7 +95,7 @@ a { color: inherit; }
 .button { width: 100%; }
 .button-secondary { background: var(--surface); color: var(--text); }
 .green { color: var(--positive); }
-.toast { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 18px; bottom: calc(96px + env(safe-area-inset-bottom)); box-shadow: var(--shadow); color: var(--text); left: 50%; padding: 14px 16px; position: fixed; text-align: left; top: auto; transform: translateX(-50%); width: min(390px, calc(100% - 32px)); z-index: 120; }
+.toast { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 18px; bottom: calc(96px + env(safe-area-inset-bottom)); box-shadow: var(--shadow); color: var(--text); left: 50%; padding: 14px 16px; position: fixed; text-align: left; top: auto; transform: translateX(-50%); width: min(390px, calc(100% - 32px)); z-index: 160; }
 .toast.notice { background: var(--pastel-3); }
 .toast.notice span, .toast-dismiss { float: right; }
 .toast-dismiss { background: transparent; border: 0; color: var(--text); padding: 0; }
@@ -573,3 +573,17 @@ a { color: inherit; }
 .summary-boundary-lines > span { align-items: baseline; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) auto; }
 .summary-boundary-lines label { font-size: 13px; }
 .summary-boundary-lines b { font-size: 13px; font-weight: 600; text-align: right; }
+
+/* Minimal account-first palette (Home look) for every screen, light and dark. */
+:root {
+  --bg: #f4f0e8; --grid: transparent; --surface: #fbf8f1; --text: #252421; --muted: #665f54; --line: #e9e1d6; --edge: #ded5c8;
+  --track: #e9e2d7; --chip-on: #252421; --chip-text: #fff8ed; --shadow: none;
+  --card-bg: #23221f; --card-text: #fff8ed; --card-muted: #d5cbbd; --card-positive: #8fe0ae; --card-negative: #ff9f97;
+}
+:root[data-theme="dark"] {
+  --grid: transparent; --shadow: none; --track: #2c2c32;
+  --card-bg: #2c2b33; --card-text: #f3f2ee; --card-muted: #a9a8b1; --card-positive: #6fd39a; --card-negative: #ff9891;
+}
+body, .phone-canvas, .transaction-screen { background-image: none; }
+.manager-page, .search-page, .sheet-settings-page, .meowjot-import-page { padding-bottom: calc(128px + env(safe-area-inset-bottom)); }
+.ledger, .breakdown-list, .entry-details-card, .entry-category-card, .profile-menu, .summary-chart-card, .summary-drill-header { box-shadow: none; border-width: 1px; }

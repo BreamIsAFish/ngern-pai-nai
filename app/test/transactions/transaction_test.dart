@@ -83,6 +83,19 @@ void main() {
       );
     });
 
+    test('accepts an empty category for a ledger leg and preserves it', () {
+      final transaction = TransactionInput.fromJson({
+        'date': DateTime.now().toUtc().toIso8601String().substring(0, 10),
+        'time': '00:00:00',
+        'type': 'expense',
+        'amount': 25,
+        'category': '',
+        'groupId': 'group-1',
+        'direction': 'REMOVE',
+      });
+      expect(transaction.category, isNull);
+    });
+
     test('preserves Thai category, tag, and note text', () {
       final transaction = TransactionInput.fromJson({
         'date': '2025-09-17',

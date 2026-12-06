@@ -67,6 +67,9 @@ class TransactionInput {
     final source = TransactionSource.parse(
       json['source'] as String? ?? 'manual',
     );
+    final isLedgerLeg =
+        _nullableString(json['groupId']) != null &&
+        (json['direction'] == 'ADD' || json['direction'] == 'REMOVE');
     if (instant == null ||
         !instant.isUtc ||
         instant.isAfter(DateTime.now().toUtc()) ||
@@ -74,7 +77,8 @@ class TransactionInput {
         amount <= 0 ||
         (type != TransactionType.transfer &&
             source == TransactionSource.manual &&
-            category == null) ||
+            category == null &&
+            !isLedgerLeg) ||
         !isWithinCharacterLimit(value: note, limit: 160)) {
       throw const FormatException('Invalid transaction fields.');
     }
@@ -83,7 +87,11 @@ class TransactionInput {
       date: _dateOnly(instant),
       time: _timeOnly(instant),
       type: type,
-      category: type == TransactionType.transfer ? 'Transfer' : category,
+      category: isLedgerLeg
+          ? category
+          : type == TransactionType.transfer
+          ? 'Transfer'
+          : category,
       tag: _nullableString(json['tag']),
       amount: amount,
       note: note,

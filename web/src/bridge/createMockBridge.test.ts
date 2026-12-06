@@ -11,6 +11,7 @@ afterAll(() => vi.unstubAllGlobals())
 
 describe('transactions.update', () => {
   it('changes type in place, preserves id and creation time, and refreshes the update time', async () => {
+    window.location.search = '?visual=home-dashboard'
     const bridge = createMockBridge()
     const utcMonths = [new Date().toISOString().slice(0, 7).replace('-', '_')]
     const before = await bridge.request('transactions.list', { utcMonths })
@@ -52,10 +53,14 @@ describe('account and investment sample data', () => {
     expect(accounts.map(item => item.name)).toEqual(['KBank', 'TrueMoney', 'Cash', 'Dime', 'Gold'])
     expect(holdings.map(item => item.holdingId)).toContain('dime-nvda')
     expect(holdings.map(item => item.holdingId)).toContain('gold-bar')
-    expect(prices.filter(item => item.holdingId === 'fx-usdthb').map(item => item.price)).toEqual([35, 35, 35])
-    expect(prices.find(item => item.holdingId === 'gold-bar' && item.source === 'manual')?.price).toBe(66000)
-    expect(transactions.transactions.filter(item => item.groupId === 'g-nvda' && item.holdingId === 'dime-nvda').map(item => item.qty)).toEqual([0.5])
-    expect(transactions.transactions.filter(item => item.groupId === 'g-voo' && item.holdingId === 'dime-voo').map(item => [item.qty, item.unitPrice])).toEqual([[1.2, 480]])
+    expect(prices.filter(item => item.holdingId === 'fx-usdthb').map(item => item.price)).toEqual([35, 34.2])
+    expect(prices.find(item => item.holdingId === 'gold-bar' && item.source === 'manual')?.price).toBe(64000)
+    const nvda = transactions.transactions.filter(item => item.holdingId === 'dime-nvda')
+    expect(nvda.map(item => item.qty)).toEqual([0.5])
+    // The NVDA buy is one group: cash out, shares in, and the commission as a cost line.
+    expect(transactions.transactions.filter(item => item.groupId === nvda[0].groupId).map(item => [item.direction, item.holdingId, item.amount])).toEqual([
+      ['REMOVE', 'dime-cash-usd', 100], ['ADD', 'dime-nvda', 100], ['REMOVE', 'dime-cash-usd', 0.15],
+    ])
   })
 
   it('blocks data changes when the mock sheet is ahead of the app', async () => {

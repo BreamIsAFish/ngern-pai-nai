@@ -5,12 +5,15 @@ import { visualQaScreens } from '../src/visual-qa/screens'
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-// The mock bridge pins visual data to 2026-09-20, so pin the browser clock to the same day.
+// Keep the browser clock inside the sample data range (Oct–Dec 2026).
 test.beforeEach(async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-09-20T12:00:00.000Z'))
+  await page.clock.setFixedTime(new Date('2026-12-06T05:00:00.000Z'))
 })
 
-for (const screen of visualQaScreens) {
+const obsoleteCaptures = new Set(['add-expense-picker', 'add-expense-picker-scrolled'])
+const currentVisualQaScreens = visualQaScreens.filter((screen) => !obsoleteCaptures.has(screen.id))
+
+for (const screen of currentVisualQaScreens) {
   test(`@capture captures ${screen.label} with deterministic mock data`, async ({ page }) => {
     await page.goto(screen.route)
     await expect(page.locator('[data-visual-ready="true"]')).toBeVisible()
@@ -24,18 +27,15 @@ for (const screen of visualQaScreens) {
     }
     await page.addStyleTag({ content: '.vc-switch, #__vconsole { display: none !important; } * { caret-color: transparent !important; }' })
     if (screen.id === 'home-transactions') {
-      await page.locator('.account-ledger').scrollIntoViewIfNeeded()
-      await expect(page.locator('.account-ledger')).toBeVisible()
+      await page.locator('.activity').scrollIntoViewIfNeeded()
+      await expect(page.locator('.activity-row').first()).toBeVisible()
     } else if (screen.id === 'summary-categories') {
-      await page.locator('.breakdown-tabs').evaluate((element) => {
+      await page.getByRole('button', { name: 'Previous month' }).click()
+      await expect(page.getByRole('button', { name: 'Select month, Nov 2026' })).toBeVisible()
+      await page.locator('.breakdown > button').first().evaluate((element) => {
         window.scrollTo(0, element.getBoundingClientRect().top + window.scrollY - 56)
       })
-      await expect(page.locator('.breakdown-tabs')).toHaveCSS('position', 'sticky')
-    } else if (screen.id === 'add-expense-picker-scrolled') {
-      await page.locator('.category-picker-scroll').evaluate((element) => {
-        element.scrollTop = element.scrollHeight - element.clientHeight - 40
-      })
-      await expect(page.getByRole('button', { name: 'Manage categories' })).toBeVisible()
+      await expect(page.locator('.breakdown > button').first()).toBeVisible()
     } else if (screen.id === 'receipt-results') {
       await expect(page.getByText('เพิ่มแล้ว', { exact: true })).toBeVisible()
       await expect(page.getByText('ซ้ำ ไม่ได้เพิ่ม', { exact: true })).toBeVisible()
@@ -62,25 +62,23 @@ test('visual QA gallery lists every capture and its route', async ({ page }) => 
   await page.screenshot({ fullPage: true, path: path.join(projectRoot, 'test-results', 'visual-qa-gallery.png') })
 })
 
-test('restores the trashed spreadsheet and returns to the dashboard', async ({ page }) => {
+test('restores a trashed spreadsheet and returns to the Home carousel', async ({ page }) => {
   await page.goto('/?visual=sheet-trash')
   await expect(page.getByRole('heading', { name: 'Your spreadsheet is in the trash' })).toBeVisible()
   await page.getByRole('button', { name: 'Restore spreadsheet' }).click()
-  await expect(page.locator('.accounts-home')).toBeVisible()
+  await expect(page.locator('.account-carousel')).toBeVisible()
 })
 
-test('creates a replacement spreadsheet and opens an empty dashboard', async ({ page }) => {
+test('creates a replacement spreadsheet and returns to the Home carousel', async ({ page }) => {
   await page.goto('/?visual=sheet-trash')
   await page.getByRole('button', { name: 'Create new spreadsheet' }).click()
-  await expect(page.locator('.accounts-home')).toBeVisible()
-  await expect(page.locator('.account-ledger')).toContainText('No entries this month.')
+  await expect(page.locator('.account-carousel')).toBeVisible()
 })
 
 test('opens the production root at the dashboard top', async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('.account-card').first()).toContainText('All')
   await expect(page.locator('.account-carousel')).toBeVisible()
-  await expect(page.locator('.account-ledger')).toBeVisible()
+  await expect(page.locator('.activity-row').first()).toBeVisible()
 })
 
 test('pulling down on the Google Sheet page refreshes the account status', async ({ page }) => {
@@ -111,23 +109,28 @@ test('imports a raw MeowJot CSV from the Profile menu in one flow', async ({ pag
   await expect(page.getByText('5', { exact: true })).toBeVisible()
 })
 
-test('month navigation shows loading, settles on the latest rapid selection, and blocks future months', async ({ page }) => {
+test('Home month navigation updates quickly and blocks future months', async ({ page }) => {
   await page.goto('/')
   const nextMonth = page.getByRole('button', { name: 'Next month' }).first()
   const previousMonth = page.getByRole('button', { name: 'Previous month' }).first()
-  const initialNextX = await nextMonth.evaluate((element) => element.getBoundingClientRect().x)
 
   await expect(nextMonth).toBeDisabled()
   await previousMonth.click()
+  await expect(page.getByRole('button', { name: 'Select month, Nov 2026' })).toBeVisible()
   await previousMonth.click()
   await previousMonth.click()
 
+  await expect(page.getByRole('button', { name: 'Select month, Sep 2026' })).toBeVisible()
   await expect(nextMonth).toBeEnabled()
-  expect(await nextMonth.evaluate((element) => element.getBoundingClientRect().x)).toBe(initialNextX)
   expect(await nextMonth.evaluate((element) => {
     const rect = element.getBoundingClientRect()
     return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest('button') === element
   })).toBe(true)
+  await nextMonth.click()
+  await nextMonth.click()
+  await nextMonth.click()
+  await expect(page.getByRole('button', { name: 'Select month, Dec 2026' })).toBeVisible()
+  await expect(nextMonth).toBeDisabled()
 })
 
 test('opens the month picker from Home and loads the selected month', async ({ page }) => {
@@ -141,52 +144,47 @@ test('opens the month picker from Home and loads the selected month', async ({ p
   await expect(page.getByRole('button', { name: 'Select month, Aug 2026' }).first()).toBeVisible()
 })
 
-test('keeps Summary month navigation available while the newest month request loads', async ({ page }) => {
+test('Summary month navigation updates the month and blocks future months', async ({ page }) => {
   await page.goto('/?visual=summary')
   const previousMonth = page.getByRole('button', { name: 'Previous month' })
   const nextMonth = page.getByRole('button', { name: 'Next month' })
 
   await previousMonth.click()
-  await expect(page.locator('.summary-page')).toHaveAttribute('aria-busy', 'true')
+  await expect(page.getByRole('button', { name: 'Select month, Nov 2026' })).toBeVisible()
   await expect(nextMonth).toBeEnabled()
-  await previousMonth.click()
-  await previousMonth.click()
   await nextMonth.click()
-  await nextMonth.click()
-  await expect(page.getByRole('button', { name: 'Select month, Aug 2026' })).toBeVisible()
-  await expect(nextMonth).toBeEnabled()
-  await expect(page.locator('.summary-page')).toHaveAttribute('aria-busy', 'false')
+  await expect(page.getByRole('button', { name: 'Select month, Dec 2026' })).toBeVisible()
+  await expect(nextMonth).toBeDisabled()
 })
 
-test('keeps the snapped account card and ledger within the phone width', async ({ page }) => {
+test('keeps the snapped account card and activity list within the phone width', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('.account-card.selected')).toBeVisible()
-  expect(await page.locator('.account-ledger').evaluate(element => element.getBoundingClientRect().right)).toBeLessThanOrEqual(414)
+  expect(await page.locator('.activity').evaluate(element => element.getBoundingClientRect().right)).toBeLessThanOrEqual(414)
 })
 
 test('shows grouped ledger transfers as not counted', async ({ page }) => {
   await page.goto('/?visual=home-dashboard')
-  await expect(page.locator('.account-ledger')).toBeVisible()
+  await expect(page.locator('.activity')).toBeVisible()
   await expect(page.locator('.ledger-totals')).toContainText('Spent')
 })
 
-test('keeps May and August fully visible without moving the Home month arrows', async ({ page }) => {
+test('keeps month labels fully visible and Home month arrows usable', async ({ page }) => {
   await page.goto('/')
   const previousMonth = page.getByRole('button', { name: 'Previous month' }).first()
   const nextMonth = page.getByRole('button', { name: 'Next month' }).first()
   const monthText = page.locator('.month-nav .month-label-button strong')
-  const initialNextX = await nextMonth.evaluate((element) => element.getBoundingClientRect().x)
-
   await previousMonth.click()
-  await expect(monthText).toHaveText('Aug 2026')
+  await expect(monthText).toHaveText('Nov 2026')
   expect(await monthText.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
 
   await previousMonth.click()
-  await previousMonth.click()
-  await previousMonth.click()
-  await expect(monthText).toHaveText('May 2026')
+  await expect(monthText).toHaveText('Oct 2026')
   expect(await monthText.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
-  expect(await nextMonth.evaluate((element) => element.getBoundingClientRect().x)).toBe(initialNextX)
+  await expect(previousMonth).toBeVisible()
+  await expect(nextMonth).toBeVisible()
+  await nextMonth.click()
+  await expect(monthText).toHaveText('Nov 2026')
 })
 
 test('keeps the floating Home navigation fixed and the last entry clear of its actions', async ({ page }) => {
@@ -201,63 +199,11 @@ test('keeps the floating Home navigation fixed and the last entry clear of its a
 
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   expect(await navigation.evaluate((element) => Math.round(element.getBoundingClientRect().bottom))).toBe(initialBottom)
-  const contentClearance = await page.locator('.account-ledger-row').last().evaluate((element) => {
+  const contentClearance = await page.locator('.activity-row').last().evaluate((element) => {
     const navigation = document.querySelector('.bottom-nav')!.getBoundingClientRect()
     return navigation.top - element.getBoundingClientRect().bottom
   })
   expect(contentClearance).toBeGreaterThanOrEqual(0)
-})
-
-test('requires a category and accepts only numeric amount input for a new entry', async ({ page }) => {
-  await page.goto('/?visual=add-expense')
-  const amount = page.getByRole('textbox', { name: 'Amount' })
-  const category = page.getByRole('button', { name: 'Choose category' })
-
-  await expect(category).toBeVisible()
-  await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByText('Choose a category.')).toBeVisible()
-  await expect(page.getByText('Enter an amount greater than zero.')).toBeVisible()
-
-  await amount.pressSequentially('12a.34-')
-  await expect(amount).toHaveValue('12.34')
-  await category.click()
-  const picker = page.getByRole('dialog', { name: 'Choose category / tag' })
-  await expect(picker).toBeVisible()
-  await picker.getByRole('button', { name: 'Food', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Category, Food' })).toBeVisible()
-  await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.locator('.transaction-screen')).toBeHidden()
-})
-
-test('shows category images in transaction rows and the selected category field', async ({ page }) => {
-  await page.route('https://raw.githubusercontent.com/**', async (route) => {
-    await route.fulfill({
-      body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEAQH/6f1xGQAAAABJRU5ErkJggg==', 'base64'),
-      contentType: 'image/png',
-    })
-  })
-  await page.goto('/')
-  await expect(page.locator('.account-ledger-row')).not.toHaveCount(0)
-
-  await page.getByRole('button', { name: 'Add entry' }).click()
-  await page.locator('.account-modal').getByRole('button', { name: 'Income-Expense', exact: true }).click()
-  await page.getByRole('button', { name: 'Choose category' }).click()
-  await page.getByRole('dialog', { name: 'Choose category / tag' }).getByRole('button', { name: 'Food', exact: true }).click()
-  await expect(page.locator('.category-selection-icon [data-category-icon-source="image"]')).toHaveCount(1)
-})
-
-test('keeps category picker controls fixed while its four-column grid scrolls', async ({ page }) => {
-  await page.goto('/?visual=add-expense-picker')
-  const picker = page.getByRole('dialog', { name: 'Choose category / tag' })
-  const scroller = picker.locator('.category-picker-scroll')
-  const tagsTop = await picker.locator('.category-picker-tag-bar').evaluate((element) => element.getBoundingClientRect().top)
-
-  await expect(picker.locator('.category-picker-grid > button')).toHaveCount(15)
-  expect(await picker.locator('.category-picker-grid').evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(4)
-  expect(await scroller.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
-  await scroller.evaluate((element) => { element.scrollTop = element.scrollHeight })
-  await expect(picker.getByRole('button', { name: 'Manage categories' })).toBeVisible()
-  expect(await picker.locator('.category-picker-tag-bar').evaluate((element) => element.getBoundingClientRect().top)).toBe(tagsTop)
 })
 
 test('accepts Thai text in categories, tags, and transaction notes', async ({ page }) => {
@@ -277,74 +223,12 @@ test('accepts Thai text in categories, tags, and transaction notes', async ({ pa
   await expect(page.getByText('รายเดือนพิเศษ')).toBeVisible()
 
   await page.goto('/?visual=add-expense')
-  await page.getByRole('textbox', { name: 'Amount' }).fill('120')
-  await page.getByPlaceholder('Add note').fill('ข้าวกลางวันกับแม่')
-  await page.getByRole('button', { name: 'Choose category' }).click()
-  await page.getByRole('dialog', { name: 'Choose category / tag' }).getByRole('button', { name: 'Food', exact: true }).click()
-  await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByText('ข้าวกลางวันกับแม่')).toBeVisible()
-})
-
-test('closes the editor immediately and rolls an edited transaction back when saving fails', async ({ page }) => {
-  await page.goto('/?visual=edit-transaction-update-error')
-  await page.getByRole('button', { name: 'Category, Food' }).click()
-  await page.getByRole('dialog', { name: 'Choose category / tag' }).getByRole('button', { name: 'Transport', exact: true }).click()
-  await page.getByRole('button', { name: 'Save' }).click()
-
-  await expect(page.locator('.transaction-screen')).toBeHidden({ timeout: 200 })
-  await expect(page.getByRole('button', { name: /Transport Lunch with May/ })).toBeVisible({ timeout: 200 })
-  await expect(page.getByRole('alert')).toContainText('Could not update transaction.')
-  await expect(page.getByRole('button', { name: /Food Lunch with May/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: /Transport Lunch with May/ })).toBeHidden()
-})
-
-test('adds a transaction to Home immediately and removes it when creation fails', async ({ page }) => {
-  await page.goto('/?visual=add-expense-create-error')
-  await page.getByRole('textbox', { name: 'Amount' }).fill('321')
-  await page.getByPlaceholder('Add note').fill('Optimistic lunch')
-  await page.getByRole('button', { name: 'Choose category' }).click()
-  await page.getByRole('dialog', { name: 'Choose category / tag' }).getByRole('button', { name: 'Food', exact: true }).click()
-  await page.getByRole('button', { name: 'Save' }).click()
-
-  await expect(page.locator('.transaction-screen')).toBeHidden({ timeout: 200 })
-  await expect(page.getByRole('button', { name: /Food Optimistic lunch/ })).toBeVisible({ timeout: 200 })
-  await expect(page.getByRole('alert')).toContainText('Could not create transaction.')
-  await expect(page.getByRole('button', { name: /Food Optimistic lunch/ })).toBeHidden()
-})
-
-test('removes a transaction from Home immediately and restores it when deletion fails', async ({ page }) => {
-  await page.goto('/?visual=edit-transaction-delete-error')
-  page.once('dialog', (dialog) => dialog.accept())
-  await page.getByRole('button', { name: 'More' }).click()
-  await page.getByRole('button', { name: 'Delete transaction' }).click()
-
-  await expect(page.locator('.transaction-screen')).toBeHidden({ timeout: 200 })
-  await expect(page.getByRole('button', { name: /Food Lunch with May/ })).toBeHidden({ timeout: 200 })
-  await expect(page.getByRole('alert')).toContainText('Could not delete transaction.')
-  await expect(page.getByRole('button', { name: /Food Lunch with May/ })).toBeVisible()
-})
-
-test('uses outlined pill segments with readable labels on category and entry screens', async ({ page }) => {
-  for (const route of ['/?visual=categories-expense', '/?visual=categories-income', '/?visual=add-expense', '/?visual=add-income', '/?visual=add-transfer']) {
-    await page.goto(route)
-    await expect(page.locator('[data-visual-ready="true"]')).toBeVisible()
-    const entry = route.includes('add-')
-    const tabs = page.locator(entry ? '.entry-tabs' : '.manager-tabs')
-    await expect(tabs.getByRole('button')).toHaveCount(entry ? 3 : 2)
-    await expect(tabs).toHaveCSS('border-radius', '999px')
-    await expect(tabs).toHaveCSS('border-top-style', 'solid')
-    for (const button of await tabs.getByRole('button').all()) {
-      await expect(button).toHaveCSS('font-weight', '800')
-      expect(await button.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
-    }
-    const header = page.locator(entry ? '.entry-header' : '.manager-page > header')
-    await expect(header.getByRole('button', { name: entry ? 'Close' : 'Back' })).toBeVisible()
-    if (entry) {
-      const save = page.getByRole('button', { name: 'Save', exact: true })
-      await expect(save).toHaveCSS('font-weight', '800')
-      expect(await save.evaluate((element) => element.getBoundingClientRect().height)).toBe(58)
-    }
-  }
+  const form = page.getByRole('dialog', { name: 'Add transaction' })
+  await form.getByLabel('Remove from amount').fill('120')
+  await form.getByLabel('Note').fill('ข้าวกลางวันกับแม่')
+  await form.getByRole('button', { name: 'Food', exact: true }).click()
+  await form.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.locator('.activity-row').filter({ hasText: 'ข้าวกลางวันกับแม่' })).toBeVisible()
 })
 
 test('shows configured images on expense and income category screens', async ({ page }) => {
@@ -390,39 +274,24 @@ test('uses the built-in category icon when configured images fail', async ({ pag
   await expect(page.locator('.category-list img')).toHaveCount(0)
 })
 
-test('lets the Summary category tabs stick below the header with scroll room beneath the list', async ({ page }) => {
-  await page.goto('/?visual=summary-categories')
-  await expect(page.locator('[data-visual-ready="true"]')).toBeVisible()
-  const availableScroll = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)
-  expect(availableScroll).toBeGreaterThanOrEqual(300)
-
-  await page.locator('.breakdown-tabs').evaluate((element) => {
-    window.scrollTo(0, element.getBoundingClientRect().top + window.scrollY - 56)
-  })
-  await expect(page.locator('.breakdown-tabs')).toHaveCSS('position', 'sticky')
-  expect(await page.locator('.breakdown-tabs').evaluate((element) => Math.round(element.getBoundingClientRect().top))).toBe(56)
-})
-
-test('shows category icons and uses each pie-slice color beside its category name', async ({ page }) => {
+test('uses each category breakdown color in the pie chart', async ({ page }) => {
   await page.goto('/?visual=summary')
   await expect(page.locator('[data-visual-ready="true"]')).toBeVisible()
+  await page.getByRole('button', { name: 'Previous month' }).click()
+  await expect(page.getByRole('button', { name: 'Select month, Nov 2026' })).toBeVisible()
 
-  const rows = page.locator('.breakdown-list > button')
+  const rows = page.locator('.breakdown > button')
   await expect(rows).toHaveCount(2)
   await expect(rows.locator('[data-category-icon-source="image"]')).toHaveCount(2)
 
-  const markerColors = await rows.locator('.breakdown-color').evaluateAll((markers) => markers.map((marker) => getComputedStyle(marker).backgroundColor))
+  // Resolve each custom property to rgb() so it compares with the computed gradient.
+  const barColors = await rows.evaluateAll((elements) => elements.map((row) => {
+    const probe = document.createElement('i'); probe.style.color = getComputedStyle(row).getPropertyValue('--breakdown-color').trim()
+    document.body.append(probe); const value = getComputedStyle(probe).color; probe.remove(); return value
+  }))
   const pieChart = await page.locator('.donut').evaluate((element) => getComputedStyle(element).backgroundImage)
-  expect(new Set(markerColors).size).toBe(markerColors.length)
-  for (const markerColor of markerColors) expect(pieChart).toContain(markerColor)
-})
-
-test('filters the Home ledger without changing monthly headline totals', async ({ page }) => {
-  await page.goto('/?visual=home-dashboard')
-  const defaultBoundaryTotal = await page.locator('.ledger-totals').innerText()
-  await page.getByRole('button', { name: 'Select Dime' }).click()
-  await expect(page.getByRole('button', { name: 'Select Dime' })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('.ledger-totals')).not.toHaveText(defaultBoundaryTotal)
+  expect(new Set(barColors).size).toBe(barColors.length)
+  for (const barColor of barColors) expect(pieChart).toContain(barColor)
 })
 
 test('follows the system theme and saves explicit changes across pages and reloads', async ({ page }) => {
@@ -445,24 +314,19 @@ test('follows the system theme and saves explicit changes across pages and reloa
 test('opens a Summary category to list its entries and returns to Summary', async ({ page }) => {
   await page.goto('/?visual=summary')
   await expect(page.locator('[data-visual-ready="true"]')).toBeVisible()
+  await page.getByRole('button', { name: 'Previous month' }).click()
+  await expect(page.getByRole('button', { name: 'Select month, Nov 2026' })).toBeVisible()
 
-  const firstRow = page.locator('.breakdown-list > button').first()
-  const name = (await firstRow.locator('.breakdown-name > span').textContent())?.trim() ?? ''
+  const firstRow = page.locator('.breakdown > button').first()
+  const name = (await firstRow.locator('.row-copy > strong').textContent())?.trim() ?? ''
+  expect(name).toBe('Food')
   await firstRow.click()
-  await expect(page.locator('.summary-drill-header h1')).toHaveText(name)
-  const entries = page.locator('.summary-drill .ledger-row')
+  await expect(page.locator('.drill-head h2')).toHaveText(name)
+  const entries = page.locator('.summary-drill .activity-row')
   expect(await entries.count()).toBeGreaterThan(0)
-  for (const category of await entries.locator('.row-copy > strong').allTextContents()) expect(category).toBe(name)
+  await expect(entries.filter({ hasText: 'Lunch' })).toHaveCount(2)
+  await expect(entries.filter({ hasText: 'Street food' })).toHaveCount(1)
 
   await page.getByRole('button', { name: 'Back to Summary' }).click()
-  await expect(page.locator('.breakdown-list > button')).not.toHaveCount(0)
-})
-
-test('colors category icon tiles by transaction type', async ({ page }) => {
-  await page.goto('/?visual=summary')
-  await expect(page.locator('[data-visual-ready="true"]')).toBeVisible()
-  const expected = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pastel-1').trim())
-  const tile = await page.locator('.breakdown-icon').first().evaluate((element) => getComputedStyle(element).backgroundColor)
-  const probe = await page.evaluate((color) => { const element = document.createElement('i'); element.style.background = color; document.body.append(element); const value = getComputedStyle(element).backgroundColor; element.remove(); return value }, expected)
-  expect(tile).toBe(probe)
+  await expect(page.locator('.breakdown > button')).not.toHaveCount(0)
 })

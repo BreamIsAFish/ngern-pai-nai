@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 for (const nativeDetails of [false, true]) {
   test(`opens save error details from the toast with ${nativeDetails ? 'a rebuilt' : 'the installed'} native response`, async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-    await page.clock.setFixedTime(new Date('2026-09-20T12:00:00.000Z'))
+    await page.clock.setFixedTime(new Date('2026-11-20T12:00:00.000Z'))
     // Exercise real serialization and response handling, mocking only Flutter's transport.
     await page.route('**/src/bridge/client.ts**', (route) => route.fulfill({
       contentType: 'application/javascript',
@@ -27,16 +27,16 @@ for (const nativeDetails of [false, true]) {
     }))
     await page.goto('/')
     await page.addStyleTag({ content: '.vc-switch, #__vconsole { display: none !important; }' })
-    await page.getByRole('button', { name: /Food Lunch with May/ }).click()
-    const form = page.locator('.transaction-screen')
-    await form.getByRole('button', { name: 'Transfer', exact: true }).click()
-    await form.getByLabel('Destination').fill('Savings')
+    await page.getByRole('button', { name: 'Previous month' }).waitFor()
+    await page.locator('.activity-row').filter({ hasText: 'Grab' }).click()
+    const form = page.getByRole('dialog', { name: 'Edit transaction' })
+    await form.getByLabel('Note').fill('Taxi')
     await form.getByRole('button', { name: 'Save', exact: true }).click()
     const toast = page.getByRole('alert')
     await expect(toast).toContainText('Check the details and try again.')
     await expect(toast).not.toContainText('FormatException')
-    await expect(page.locator('.account-ledger-row').filter({ hasText: 'Lunch with May' })).toHaveCount(1)
-    await expect(page.locator('.ledger-totals')).toContainText('฿185')
+    await expect(form).toBeVisible()
+    await expect(toast).toHaveCSS('z-index', '160')
     const detailsButton = toast.getByRole('button', { name: /Tap for details/ })
     await detailsButton.click()
     const dialog = page.getByRole('dialog', { name: 'Error details' })
@@ -45,7 +45,7 @@ for (const nativeDetails of [false, true]) {
     await expect(dialog).toContainText('INVALID_REQUEST')
     await expect(dialog).toContainText('BridgeRequestError')
     await expect(dialog).toContainText('transactions.update')
-    await expect(dialog).toContainText('2026-09-20T12:00:00.000Z')
+    await expect(dialog).toContainText('2026-11-20T12:00:00.000Z')
     const userAgent = await page.evaluate(() => navigator.userAgent)
     await expect(dialog).toContainText(userAgent)
     await expect(dialog.locator('dd').first()).toHaveCSS('user-select', 'text')
@@ -67,8 +67,8 @@ for (const nativeDetails of [false, true]) {
     } : null
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe([
       'Message: Check the details and try again.', 'Code: INVALID_REQUEST', 'Type: BridgeRequestError',
-      'Operation: transactions.update', `Details JSON: ${JSON.stringify(data, null, 2)}`,
-      'App time ISO: 2026-09-20T12:00:00.000Z', `User agent: ${userAgent}`,
+      'Operation: transactions.updateGroup', `Details JSON: ${JSON.stringify(data, null, 2)}`,
+      'App time ISO: 2026-11-20T12:00:00.000Z', `User agent: ${userAgent}`,
     ].join('\n'))
     await expect(dialog.getByRole('status')).toBeEmpty()
     await page.keyboard.press('Escape')
@@ -78,6 +78,11 @@ for (const nativeDetails of [false, true]) {
     await expect(dialog).toBeVisible()
     await dialog.getByRole('button', { name: 'Close error details' }).click()
     await expect(dialog).toBeHidden()
+    await expect(form).toBeVisible()
+    await form.locator('.sheet-close').click()
+    await expect(page.locator('.activity-row').filter({ hasText: 'Grab' })).toHaveCount(1)
+    await expect(page.locator('.activity-row').filter({ hasText: 'Taxi' })).toHaveCount(0)
+    await expect(page.locator('.ledger-totals')).toContainText('฿560')
     await toast.getByRole('button', { name: 'Dismiss' }).click()
     await expect(toast).toBeHidden()
     await expect(dialog).toBeHidden()
@@ -87,7 +92,7 @@ for (const nativeDetails of [false, true]) {
 for (const clipboard of ['unavailable', 'rejected', 'both-fail', 'fallback-throws']) {
   test(`copies an error report with clipboard access ${clipboard}`, async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-    await page.clock.setFixedTime(new Date('2026-09-20T12:00:00.000Z'))
+    await page.clock.setFixedTime(new Date('2026-12-06T05:00:00.000Z'))
     await page.addInitScript((mode) => {
       if (mode === 'unavailable') {
         // Leave readText available to verify the browser's real legacy clipboard write.
@@ -100,7 +105,7 @@ for (const clipboard of ['unavailable', 'rejected', 'both-fail', 'fallback-throw
     }, clipboard)
     await page.goto('/?visual=edit-transaction-update-error')
     await page.addStyleTag({ content: '.vc-switch, #__vconsole { display: none !important; }' })
-    await page.locator('.transaction-screen').getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('dialog', { name: 'Edit transaction' }).getByRole('button', { name: 'Save', exact: true }).click()
     await page.getByRole('alert').getByRole('button', { name: /Tap for details/ }).click()
     const dialog = page.getByRole('dialog', { name: 'Error details' })
     await expect(dialog).toContainText('transactions.update')
@@ -122,7 +127,7 @@ for (const clipboard of ['unavailable', 'rejected', 'both-fail', 'fallback-throw
 
 for (const operation of ['transactions.create', 'transactions.update']) {
   test(`shows the Thai duplicate-receipt message and retains diagnostics for ${operation}`, async ({ page }) => {
-    await page.clock.setFixedTime(new Date('2026-09-20T12:00:00.000Z'))
+    await page.clock.setFixedTime(new Date('2026-12-06T05:00:00.000Z'))
     await page.route('**/src/bridge/client.ts**', (route) => route.fulfill({
       contentType: 'application/javascript',
       body: `
@@ -140,11 +145,10 @@ for (const operation of ['transactions.create', 'transactions.update']) {
     }))
     await page.goto(operation === 'transactions.create' ? '/?visual=add-expense' : '/?visual=edit-transaction')
     await page.addStyleTag({ content: '.vc-switch, #__vconsole { display: none !important; }' })
-    const form = page.locator('.transaction-screen')
+    const form = page.getByRole('dialog', { name: operation === 'transactions.create' ? 'Add transaction' : 'Edit transaction' })
     if (operation === 'transactions.create') {
-      await form.getByLabel('Amount').fill('120')
-      await form.getByRole('button', { name: 'Choose category', exact: true }).click()
-      await page.getByRole('dialog', { name: 'Choose category / tag' }).getByRole('button', { name: 'Food', exact: true }).click()
+      await form.getByLabel('Remove from amount').fill('120')
+      await form.getByRole('button', { name: 'Food', exact: true }).click()
     }
     await form.getByRole('button', { name: 'Save', exact: true }).click()
     const toast = page.getByRole('alert')

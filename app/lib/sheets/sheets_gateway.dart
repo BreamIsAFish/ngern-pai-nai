@@ -87,6 +87,7 @@ class SheetsGateway {
     'price_currency',
     'asset_class',
     'archived',
+    'track_profit',
   ];
   static const priceHeaders = [
     'date',
@@ -376,10 +377,22 @@ class SheetsGateway {
 
   Future<Map<String, dynamic>> createAccount(Map<String, dynamic> input) async {
     final row = Map<String, dynamic>.from(input);
-    row['accountId'] ??= (row['name']?.toString() ?? 'account')
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
-        .replaceAll(RegExp(r'^-|-$'), '');
+    if (row['accountId'] == null) {
+      final base = (row['name']?.toString() ?? 'account')
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+          .replaceAll(RegExp(r'^-|-$'), '');
+      final existing = (await listAccounts())
+          .map((account) => account['account_id'].toString())
+          .toSet();
+      var candidate = base.isEmpty ? 'account' : base;
+      var suffix = 2;
+      while (existing.contains(candidate)) {
+        candidate = '${base.isEmpty ? 'account' : base}-$suffix';
+        suffix++;
+      }
+      row['accountId'] = candidate;
+    }
     final mapped = <String, Object?>{
       'account_id': row['accountId'],
       'name': row['name'],
@@ -426,7 +439,9 @@ class SheetsGateway {
       'price_currency': row['priceCurrency'],
       'asset_class': row['assetClass'],
       'archived': row['archived'] == true ? 'TRUE' : 'FALSE',
+      'track_profit': _holdingTrackProfit(row),
     });
+    row['trackProfit'] = _holdingTrackProfit(row) == 'TRUE';
     return row;
   }
 
@@ -443,7 +458,23 @@ class SheetsGateway {
     if (input.containsKey('assetClass')) 'asset_class': input['assetClass'],
     if (input.containsKey('archived'))
       'archived': input['archived'] == true ? 'TRUE' : 'FALSE',
+    if (input.containsKey('trackProfit'))
+      'track_profit': input['trackProfit'] == true ? 'TRUE' : 'FALSE',
   });
+
+  String _holdingTrackProfit(Map<String, dynamic> row) {
+    if (row['trackProfit'] is bool) {
+      return row['trackProfit'] == true ? 'TRUE' : 'FALSE';
+    }
+    final assetClass = row['assetClass']?.toString() ?? '';
+    final currency = row['priceCurrency']?.toString().toUpperCase() ?? '';
+    return assetClass == 'us_stock' ||
+            assetClass == 'gold' ||
+            assetClass == 'other' ||
+            (assetClass == 'cash' && currency != 'THB')
+        ? 'TRUE'
+        : 'FALSE';
+  }
 
   Future<int> appendPrices(List<Map<String, dynamic>> input) async {
     if (input.isEmpty) return 0;
@@ -496,7 +527,7 @@ class SheetsGateway {
       final transactionTabs = titles
           .where((title) => title.startsWith('Transactions_'))
           .toList();
-      final deletes = <sheets.ValueRange>[];
+      final deletesByTab = <String, List<int>>{};
       if (replaceGroupId != null) {
         for (final title in transactionTabs) {
           await _validateHeader(api, spreadsheetId, title, transactionHeaders);
@@ -507,14 +538,15 @@ class SheetsGateway {
               )).values ??
               const <List<Object?>>[];
           for (var i = 0; i < values.length; i++) {
-            if (values[i].length > 14 &&
-                values[i][14].toString() == replaceGroupId) {
-              deletes.add(
-                sheets.ValueRange(
-                  range: '$title!A${i + 2}:V${i + 2}',
-                  values: [List<Object?>.filled(22, '')],
-                ),
-              );
+            final row = values[i];
+            final rowGroupId = row.length > 14 ? row[14].toString() : '';
+            // Legacy rows have no group id; their own id stands for the group.
+            final legacyMatch =
+                rowGroupId.isEmpty &&
+                row.isNotEmpty &&
+                row[0].toString() == replaceGroupId;
+            if (rowGroupId == replaceGroupId || legacyMatch) {
+              deletesByTab.putIfAbsent(title, () => []).add(i + 2);
             }
           }
         }
@@ -547,19 +579,15 @@ class SheetsGateway {
           id,
           date,
           (leg['time'] ?? '00:00:00'),
-          legs.length > 1
-              ? 'transfer'
-              : direction == 'ADD'
-              ? 'income'
-              : 'expense',
+          direction == 'ADD' ? 'income' : 'expense',
           leg['category'] ?? '',
           leg['tag'] ?? '',
-          qty,
+          qty * ((leg['unitPrice'] as num?)?.toDouble() ?? 1),
           leg['note'] ?? '',
           leg['destination'] ?? '',
-          '',
-          'manual',
-          false,
+          leg['transactionNumber'] ?? '',
+          leg['source'] == 'receipt_ai' ? 'receipt_ai' : 'manual',
+          leg['dateInferred'] == true,
           now,
           now,
           groupId,
@@ -572,7 +600,18 @@ class SheetsGateway {
           leg['evidenceUrl'] ?? '',
         ]);
       }
-      final data = [...deletes];
+      for (final entry in deletesByTab.entries) {
+        entry.value.sort((a, b) => b.compareTo(a));
+        for (final rowNumber in entry.value) {
+          await _deleteRow(
+            api: api,
+            spreadsheetId: spreadsheetId,
+            sheetTitle: entry.key,
+            rowNumber: rowNumber,
+          );
+        }
+      }
+      final data = <sheets.ValueRange>[];
       for (final entry in rowsByTab.entries) {
         final existing =
             (await api.spreadsheets.values.get(
@@ -1387,7 +1426,9 @@ class SheetsGateway {
     final found =
         result.values?.firstOrNull?.map((value) => value.toString()).toList() ??
         <String>[];
-    if (found.isNotEmpty && found.any((cell) => cell.isNotEmpty)) {
+    if (title == 'Holdings' && found.join(',') == headers.take(8).join(',')) {
+      await _upgradeHoldingsHeader(api, spreadsheetId);
+    } else if (found.isNotEmpty && found.any((cell) => cell.isNotEmpty)) {
       if (found.join(',') != headers.join(',')) throw SheetFormatInvalid(title);
     } else {
       final allValues = await api.spreadsheets.values.get(
@@ -1424,7 +1465,17 @@ class SheetsGateway {
   ];
 
   static const _defaultHoldingRows = [
-    ['kbank-cash-thb', 'kbank', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE'],
+    [
+      'kbank-cash-thb',
+      'kbank',
+      'THB',
+      'Cash',
+      '',
+      'THB',
+      'cash',
+      'FALSE',
+      'FALSE',
+    ],
     [
       'truemoney-cash-thb',
       'truemoney',
@@ -1434,10 +1485,31 @@ class SheetsGateway {
       'THB',
       'cash',
       'FALSE',
+      'FALSE',
     ],
-    ['paotang-cash-thb', 'paotang', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE'],
-    ['cash-cash-thb', 'cash', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE'],
-    ['fx-usdthb', '', 'USDTHB', 'USD/THB', '', 'THB', 'fx', 'FALSE'],
+    [
+      'paotang-cash-thb',
+      'paotang',
+      'THB',
+      'Cash',
+      '',
+      'THB',
+      'cash',
+      'FALSE',
+      'FALSE',
+    ],
+    [
+      'cash-cash-thb',
+      'cash',
+      'THB',
+      'Cash',
+      '',
+      'THB',
+      'cash',
+      'FALSE',
+      'FALSE',
+    ],
+    ['fx-usdthb', '', 'USDTHB', 'USD/THB', '', 'THB', 'fx', 'FALSE', 'FALSE'],
   ];
 
   Future<void> _reconcileDefaultCategoryRows(
@@ -1645,7 +1717,55 @@ class SheetsGateway {
       await _writeHeader(api, spreadsheetId, title, headers);
       return;
     }
+    if (title == 'Holdings') {
+      await _upgradeHoldingsHeader(api, spreadsheetId);
+    }
     await _validateHeader(api, spreadsheetId, title, headers);
+  }
+
+  Future<void> _upgradeHoldingsHeader(
+    sheets.SheetsApi api,
+    String spreadsheetId,
+  ) async {
+    final header =
+        (await api.spreadsheets.values.get(
+          spreadsheetId,
+          'Holdings!A1:H1',
+        )).values?.firstOrNull?.map((value) => value.toString()).toList() ??
+        [];
+    if (header.join(',') != holdingHeaders.take(8).join(',')) return;
+    await api.spreadsheets.values.update(
+      sheets.ValueRange(values: [holdingHeaders]),
+      spreadsheetId,
+      'Holdings!A1:I1',
+      valueInputOption: 'RAW',
+    );
+    final rows =
+        (await api.spreadsheets.values.get(
+          spreadsheetId,
+          'Holdings!A2:H',
+        )).values ??
+        const <List<Object?>>[];
+    for (var index = 0; index < rows.length; index++) {
+      final row = rows[index];
+      final assetClass = row.length > 6 ? row[6].toString() : '';
+      final currency = row.length > 5 ? row[5].toString() : '';
+      final track =
+          assetClass == 'us_stock' ||
+          assetClass == 'gold' ||
+          assetClass == 'other' ||
+          (assetClass == 'cash' && currency.toUpperCase() != 'THB');
+      await api.spreadsheets.values.update(
+        sheets.ValueRange(
+          values: [
+            [...row, track ? 'TRUE' : 'FALSE'],
+          ],
+        ),
+        spreadsheetId,
+        'Holdings!A${index + 2}:I${index + 2}',
+        valueInputOption: 'RAW',
+      );
+    }
   }
 
   Future<void> _validateHeader(

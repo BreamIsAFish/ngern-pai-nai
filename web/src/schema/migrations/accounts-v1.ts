@@ -8,13 +8,13 @@ const newAccounts = [
   ['cash', 'Cash', 'THB', 'TRUE', '4', 'FALSE'],
 ]
 const accountsHeader = ['account_id', 'name', 'base_currency', 'in_default_boundary', 'order', 'archived']
-const holdingsHeader = ['holding_id', 'account_id', 'symbol', 'name', 'unit', 'price_currency', 'asset_class', 'archived']
+const holdingsHeader = ['holding_id', 'account_id', 'symbol', 'name', 'unit', 'price_currency', 'asset_class', 'archived', 'track_profit']
 const holdings = [
-  ['kbank-cash-thb', 'kbank', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE'],
-  ['truemoney-cash-thb', 'truemoney', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE'],
-  ['paotang-cash-thb', 'paotang', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE'],
-  ['cash-cash-thb', 'cash', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE'],
-  ['fx-usdthb', '', 'USDTHB', 'USD/THB', '', 'THB', 'fx', 'FALSE'],
+  ['kbank-cash-thb', 'kbank', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE', 'FALSE'],
+  ['truemoney-cash-thb', 'truemoney', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE', 'FALSE'],
+  ['paotang-cash-thb', 'paotang', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE', 'FALSE'],
+  ['cash-cash-thb', 'cash', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE', 'FALSE'],
+  ['fx-usdthb', '', 'USDTHB', 'USD/THB', '', 'THB', 'fx', 'FALSE', 'FALSE'],
 ]
 const pricesHeader = ['date', 'holding_id', 'price', 'price_currency', 'source']
 const byText = (row: string[], header: string[], key: string) => row[header.indexOf(key)] ?? ''

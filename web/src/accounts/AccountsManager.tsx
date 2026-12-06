@@ -1,0 +1,99 @@
+import { useState } from 'react'
+import bridge from '../bridge/client'
+import type { Account, Holding } from '../bridge/types'
+import type { ReportError } from '../ui/errorDetails'
+import Icon from '../ui/Icon'
+import AccountForm from './AccountForm'
+import HoldingForm, { assetClassLabel } from './HoldingForm'
+import { createAccountWithCash, holdingIdFor, type HoldingInput, type NewAccount } from './accountActions'
+
+interface Props {
+  accounts: Account[]
+  holdings: Holding[]
+  readOnly?: boolean
+  onBack(): void
+  onChanged(): Promise<void> | void
+  onError: ReportError
+  onNotice(message: string): void
+}
+
+type Editing = { kind: 'account'; account?: Account } | { kind: 'holding'; holding?: Holding; accountId?: string }
+
+/** Settings → Accounts & holdings. Everything is edited in in-app sheets. */
+export default function AccountsManager({ accounts, holdings, readOnly, onBack, onChanged, onError, onNotice }: Props) {
+  const [editing, setEditing] = useState<Editing>()
+  const [busy, setBusy] = useState(false)
+  const [showArchived, setShowArchived] = useState(false)
+  const [trackOverride, setTrackOverride] = useState<Record<string, boolean>>({})
+  const ordered = [...accounts].sort((a, b) => a.order - b.order)
+  const visible = ordered.filter(account => showArchived || !account.archived)
+  const archivedCount = accounts.filter(account => account.archived).length
+
+  const run = async (work: () => Promise<unknown>, fallback: string, done?: string) => {
+    setBusy(true)
+    try { await work(); setEditing(undefined); await onChanged(); if (done) onNotice(done) }
+    catch (caught) { onError(caught, fallback) }
+    finally { setBusy(false) }
+  }
+  const saveAccount = (input: NewAccount, account?: Account) => run(
+    () => account
+      ? bridge.request('accounts.update', { accountId: account.accountId, account: { name: input.name.trim(), inDefaultBoundary: input.inDefaultBoundary } })
+      : createAccountWithCash(input, accounts),
+    'Could not save the account.', account ? 'Account saved.' : `${input.name.trim()} added.`)
+  const saveHolding = (input: HoldingInput, holding?: Holding) => run(
+    () => holding
+      ? bridge.request('holdings.update', { holdingId: holding.holdingId, holding: input })
+      : bridge.request('holdings.create', { holding: { ...input, holdingId: holdingIdFor(input, holdings) } }),
+    'Could not save the holding.', holding ? 'Holding saved.' : `${input.symbol} added.`)
+  const move = (account: Account, delta: -1 | 1) => run(async () => {
+    const list = ordered.filter(item => !item.archived)
+    const index = list.findIndex(item => item.accountId === account.accountId)
+    const target = index + delta
+    if (index < 0 || target < 0 || target >= list.length) return
+    ;[list[index], list[target]] = [list[target], list[index]]
+    await Promise.all(list.map((item, order) => item.order === order + 1 ? null : bridge.request('accounts.update', { accountId: item.accountId, account: { order: order + 1 } })))
+  }, 'Could not reorder the accounts.')
+  const toggleTrack = async (holding: Holding, trackProfit: boolean) => {
+    // Show the switch change at once; the saved value replaces it after the reload.
+    setTrackOverride(current => ({ ...current, [holding.holdingId]: trackProfit }))
+    await run(() => bridge.request('holdings.update', { holdingId: holding.holdingId, holding: { trackProfit } }), 'Could not update the holding.')
+    setTrackOverride(current => { const next = { ...current }; delete next[holding.holdingId]; return next })
+  }
+
+  return <main className="manager-screen">
+    <header className="page-header">
+      <button aria-label="Back" className="icon-button" onClick={onBack} type="button"><Icon name="back" size={22} /></button>
+      <h1>Accounts &amp; holdings</h1>
+      <span />
+    </header>
+    <button className="primary-action wide" disabled={readOnly} onClick={() => setEditing({ kind: 'account' })} type="button">+ Add account</button>
+    {visible.map((account, index) => {
+      const accountHoldings = holdings.filter(holding => holding.accountId === account.accountId && (showArchived || !holding.archived))
+      return <section aria-label={account.name} className={`manager-card ${account.archived ? 'archived' : ''}`} key={account.accountId}>
+        <div className="manager-account">
+          <button className="manager-account-name" disabled={readOnly} onClick={() => setEditing({ kind: 'account', account })} type="button">
+            <strong>{account.name}{account.archived ? ' · archived' : ''}</strong>
+            <small>{account.baseCurrency} · {account.inDefaultBoundary ? 'Counts in spending' : 'Not in spending'}</small>
+          </button>
+          {!account.archived && <div className="order-buttons">
+            <button aria-label={`Move ${account.name} up`} disabled={readOnly || busy || index === 0} onClick={() => void move(account, -1)} type="button">↑</button>
+            <button aria-label={`Move ${account.name} down`} disabled={readOnly || busy || index === visible.filter(item => !item.archived).length - 1} onClick={() => void move(account, 1)} type="button">↓</button>
+          </div>}
+        </div>
+        <ul className="manager-holdings">
+          {accountHoldings.map(holding => <li key={holding.holdingId} className={holding.archived ? 'archived' : ''}>
+            <button className="manager-holding" disabled={readOnly} onClick={() => setEditing({ kind: 'holding', holding })} type="button">
+              <strong>{holding.assetClass === 'cash' ? `${holding.priceCurrency} cash` : holding.symbol}</strong>
+              <small>{[holding.assetClass === 'cash' || holding.name === holding.symbol ? null : holding.name, holding.unit || null, holding.priceCurrency, assetClassLabel(holding.assetClass), holding.archived ? 'archived' : null].filter(Boolean).join(' · ')}</small>
+            </button>
+            <label className="mini-switch"><span>Profit</span><input aria-label={`Track profit for ${holding.symbol}`} checked={trackOverride[holding.holdingId] ?? holding.trackProfit} disabled={readOnly} onChange={event => void toggleTrack(holding, event.target.checked)} role="switch" type="checkbox" /></label>
+          </li>)}
+        </ul>
+        {!account.archived && <button className="text-action" disabled={readOnly} onClick={() => setEditing({ kind: 'holding', accountId: account.accountId })} type="button">+ Add holding</button>}
+      </section>
+    })}
+    {archivedCount > 0 && <button className="text-action" onClick={() => setShowArchived(!showArchived)} type="button">{showArchived ? 'Hide archived' : `Show archived (${archivedCount})`}</button>}
+    {editing?.kind === 'account' && <AccountForm account={editing.account} busy={busy} onClose={() => setEditing(undefined)} onSave={input => void saveAccount(input, editing.account)} onArchive={editing.account ? archived => void run(() => bridge.request('accounts.update', { accountId: editing.account!.accountId, account: { archived } }), 'Could not update the account.', archived ? 'Account archived.' : 'Account restored.') : undefined} />}
+    {editing?.kind === 'holding' && <HoldingForm accounts={accounts} accountId={editing.accountId} busy={busy} holding={editing.holding} onClose={() => setEditing(undefined)} onSave={input => void saveHolding(input, editing.holding)} onArchive={editing.holding ? archived => void run(() => bridge.request('holdings.update', { holdingId: editing.holding!.holdingId, holding: { archived } }), 'Could not update the holding.', archived ? 'Holding archived.' : 'Holding restored.') : undefined} />}
+  </main>
+}

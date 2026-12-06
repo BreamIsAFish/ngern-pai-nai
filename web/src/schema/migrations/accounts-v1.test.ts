@@ -16,6 +16,8 @@ const workbook: Workbook = { sheets: { Transactions_2026_11: [header,
 describe('accounts-v1 migration', () => {
   it('maps old rows to legs, creates wallet legs, and reports unresolved history', () => {
     const result = accountsV1.up(workbook)
+    expect(result.sheets.Holdings[0]).toHaveLength(9)
+    expect(result.sheets.Holdings[1][8]).toBe('FALSE')
     const rows = result.sheets.Transactions_2026_11
     const h = rows[0]
     const col = (row: string[], name: string) => row[h.indexOf(name)]

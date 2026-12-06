@@ -6,53 +6,13 @@ import createRandomId from './createRandomId'
 import { BridgeRequestError } from './createNativeBridge'
 import type { BridgeClient, BridgeOperation, BridgeOperations } from './types'
 import type { Account, Holding, Price } from './types'
+import { sampleAccounts, sampleGroups, sampleHoldings, samplePrices } from '../ledger/sampleData'
 
-const demoAccounts: Account[] = [
-  { accountId: 'kbank', name: 'KBank', baseCurrency: 'THB', inDefaultBoundary: true, order: 1, archived: false },
-  { accountId: 'truemoney', name: 'TrueMoney', baseCurrency: 'THB', inDefaultBoundary: true, order: 2, archived: false },
-  { accountId: 'cash', name: 'Cash', baseCurrency: 'THB', inDefaultBoundary: true, order: 3, archived: false },
-  { accountId: 'dime', name: 'Dime', baseCurrency: 'USD', inDefaultBoundary: false, order: 4, archived: false },
-  { accountId: 'gold', name: 'Gold', baseCurrency: 'THB', inDefaultBoundary: false, order: 5, archived: false },
-]
-const demoHoldings: Holding[] = [
-  { holdingId: 'kbank-cash-thb', accountId: 'kbank', symbol: 'THB', name: 'Cash', unit: '', priceCurrency: 'THB', assetClass: 'cash', archived: false },
-  { holdingId: 'truemoney-cash-thb', accountId: 'truemoney', symbol: 'THB', name: 'Cash', unit: '', priceCurrency: 'THB', assetClass: 'cash', archived: false },
-  { holdingId: 'cash-cash-thb', accountId: 'cash', symbol: 'THB', name: 'Cash', unit: '', priceCurrency: 'THB', assetClass: 'cash', archived: false },
-  { holdingId: 'dime-cash-usd', accountId: 'dime', symbol: 'USD', name: 'USD cash', unit: '', priceCurrency: 'USD', assetClass: 'cash', archived: false },
-  { holdingId: 'dime-nvda', accountId: 'dime', symbol: 'NVDA', name: 'NVIDIA', unit: 'share', priceCurrency: 'USD', assetClass: 'us_stock', archived: false },
-  { holdingId: 'dime-voo', accountId: 'dime', symbol: 'VOO', name: 'Vanguard S&P 500', unit: 'share', priceCurrency: 'USD', assetClass: 'us_stock', archived: false },
-  { holdingId: 'gold-bar', accountId: 'gold', symbol: 'GOLD', name: 'Gold bar', unit: 'baht-weight', priceCurrency: 'THB', assetClass: 'gold', archived: false },
-]
-const demoPrices: Price[] = [
-  { date: '2026-01-01', holdingId: 'fx-usdthb', price: 35, priceCurrency: 'THB', source: 'manual' },
-  { date: '2026-10-01', holdingId: 'fx-usdthb', price: 35, priceCurrency: 'THB', source: 'manual' },
-  { date: '2026-11-20', holdingId: 'fx-usdthb', price: 35, priceCurrency: 'THB', source: 'manual' },
-  { date: '2026-11-20', holdingId: 'dime-nvda', price: 236, priceCurrency: 'USD', source: 'manual' },
-  { date: '2026-11-20', holdingId: 'dime-voo', price: 512, priceCurrency: 'USD', source: 'manual' },
-  { date: '2026-11-20', holdingId: 'gold-bar', price: 66000, priceCurrency: 'THB', source: 'manual' },
-]
-const demoLegs: Record<string, unknown>[] = [
-  { id:'l1',groupId:'g-lunch',date:'2026-11-18',direction:'REMOVE',accountId:'kbank',holdingId:'kbank-cash-thb',qty:120,unitPrice:1,priceCurrency:'THB',category:'Food',note:'Lunch' },
-  { id:'l2',groupId:'g-grab',date:'2026-11-17',direction:'REMOVE',accountId:'kbank',holdingId:'kbank-cash-thb',qty:185,unitPrice:1,priceCurrency:'THB',category:'Transport',note:'Grab' },
-  { id:'l3',groupId:'g-salary',date:'2026-11-01',direction:'ADD',accountId:'kbank',holdingId:'kbank-cash-thb',qty:48000,unitPrice:1,priceCurrency:'THB',category:'Salary' },
-  { id:'l4',groupId:'g-wallet',date:'2026-11-02',direction:'REMOVE',accountId:'kbank',holdingId:'kbank-cash-thb',qty:1000,unitPrice:1,priceCurrency:'THB' },
-  { id:'l5',groupId:'g-wallet',date:'2026-11-02',direction:'ADD',accountId:'truemoney',holdingId:'truemoney-cash-thb',qty:1000,unitPrice:1,priceCurrency:'THB' },
-  { id:'l6',groupId:'g-topup',date:'2026-11-03',direction:'REMOVE',accountId:'kbank',holdingId:'kbank-cash-thb',qty:3500,unitPrice:1,priceCurrency:'THB' },
-  { id:'l7',groupId:'g-topup',date:'2026-11-03',direction:'ADD',accountId:'dime',holdingId:'dime-cash-usd',qty:100,unitPrice:35,priceCurrency:'THB' },
-  { id:'l8',groupId:'g-nvda',date:'2026-11-04',direction:'REMOVE',accountId:'dime',holdingId:'dime-cash-usd',qty:100,unitPrice:1,priceCurrency:'USD' },
-  { id:'l9',groupId:'g-nvda',date:'2026-11-04',direction:'ADD',accountId:'dime',holdingId:'dime-nvda',qty:.5,unitPrice:200,priceCurrency:'USD' },
-  { id:'l10',groupId:'g-nvda',date:'2026-12-01',direction:'REMOVE',accountId:'dime',holdingId:'dime-cash-usd',qty:.15,unitPrice:1,priceCurrency:'USD',category:'Fees' },
-  { id:'l11',groupId:'g-dividend',date:'2026-12-01',note:'VOO',direction:'ADD',accountId:'dime',holdingId:'dime-cash-usd',qty:2,unitPrice:1,priceCurrency:'USD',category:'Dividend' },
-  { id:'l12',groupId:'g-dividend',date:'2026-12-01',note:'VOO',direction:'REMOVE',accountId:'dime',holdingId:'dime-cash-usd',qty:.3,unitPrice:1,priceCurrency:'USD',category:'Tax' },
-  { id:'l13',groupId:'g-gold',date:'2026-11-06',direction:'REMOVE',accountId:'kbank',holdingId:'kbank-cash-thb',qty:2505,unitPrice:1,priceCurrency:'THB' },
-  { id:'l14',groupId:'g-gold',date:'2026-11-06',direction:'ADD',accountId:'gold',holdingId:'gold-bar',qty:.04,unitPrice:62625,priceCurrency:'THB' },
-  { id:'l15',groupId:'g-dime-opening',date:'2026-10-01',direction:'ADD',accountId:'dime',holdingId:'dime-cash-usd',qty:600,unitPrice:35,priceCurrency:'THB',category:null },
-  { id:'l16',groupId:'g-voo',date:'2026-11-08',direction:'REMOVE',accountId:'dime',holdingId:'dime-cash-usd',qty:576,unitPrice:1,priceCurrency:'USD',category:null },
-  { id:'l17',groupId:'g-voo',date:'2026-11-08',direction:'ADD',accountId:'dime',holdingId:'dime-voo',qty:1.2,unitPrice:480,priceCurrency:'USD',category:null },
-  { id:'l18',groupId:'g-dec-adjust',date:'2026-12-01',direction:'ADD',accountId:'kbank',holdingId:'kbank-cash-thb',qty:2500,unitPrice:1,priceCurrency:'THB',category:null },
-  { id:'l19',groupId:'g-dec-adjust-dime',date:'2026-12-01',direction:'ADD',accountId:'dime',holdingId:'dime-cash-usd',qty:20,unitPrice:35,priceCurrency:'THB',category:null },
-  ...Array.from({ length: 5 }, (_, i) => ({ id:`l${20+i}`,groupId:`g-sample-${i}`,date:`2026-11-${String(8+i).padStart(2,'0')}`,direction:'REMOVE',accountId:'kbank',holdingId:'kbank-cash-thb',qty:45+i*10,unitPrice:1,priceCurrency:'THB',category:['Food','Transport','Shopping','Bills','Health'][i] })),
-]
+// The demo ledger is the same sample data the Settings loader writes to a test sheet.
+const demoAccounts: Account[] = sampleAccounts.map((account, index) => ({ ...account, order: index + 1 }))
+const demoHoldings: Holding[] = [...sampleHoldings]
+const demoPrices: Price[] = [...samplePrices]
+const demoLegs: Record<string, unknown>[] = sampleGroups.flatMap((group, groupIndex) => group.map((leg, index) => ({ ...leg, id: `l${groupIndex}-${index}`, groupId: `g-sample-${groupIndex}` })))
 
 const iso = new URLSearchParams(window.location.search).has('visual') ? '2026-09-20T12:00:00.000Z' : new Date().toISOString()
 const today = iso.slice(0, 10)
@@ -83,7 +43,8 @@ export default function createMockBridge(): BridgeClient {
   let spreadsheetTrashed = visualState === 'sheet-trash'
   let sheetReady = !spreadsheetTrashed
   let spreadsheetId = 'demo-sheet-id'
-  let transactions = [...seedTransactions, ...(visualState?.startsWith('home-') ? seedHomeHistory : [])]
+  // Legacy single rows only appear in visual-QA states; the default mock is the sample ledger.
+  let transactions = visualState ? [...seedTransactions, ...(visualState.startsWith('home-') ? seedHomeHistory : [])] : []
   let categories = [...seedCategories]
   let tags = [...seedTags]
   let accounts = visualState === 'empty-accounts' ? [] : [...demoAccounts]
@@ -137,14 +98,14 @@ export default function createMockBridge(): BridgeClient {
         }
         case 'sheet.readWorkbook': result = { sheets: {} }; break
         case 'sheet.writeWorkbook': result = { written: Object.keys((payload as BridgeOperations['sheet.writeWorkbook']['payload']).workbook.sheets) }; break
-        case 'transactions.createGroup': { const group = (payload as BridgeOperations['transactions.createGroup']['payload']).legs.map(leg => ({ id: createRandomId(), ...leg })); legs = [...legs, ...group]; result = { legs: group }; break }
-        case 'transactions.updateGroup': { const { groupId, legs: updated } = payload as BridgeOperations['transactions.updateGroup']['payload']; legs = [...legs.filter(leg => leg.groupId !== groupId), ...updated]; result = { legs: updated }; break }
-        case 'transactions.deleteGroup': { const { groupId } = payload as BridgeOperations['transactions.deleteGroup']['payload']; legs = legs.filter(leg => leg.groupId !== groupId); result = { groupId }; break }
+        case 'transactions.createGroup': { if (visualState === 'add-expense-create-error') { await new Promise((resolve) => window.setTimeout(resolve, 320)); throw new BridgeRequestError('MOCK_ERROR', 'Could not create transaction.', undefined, operation) } const input = (payload as BridgeOperations['transactions.createGroup']['payload']).legs; const groupId = createRandomId(); const group = input.map(leg => ({ ...leg, id: createRandomId(), groupId, type: leg.direction === 'ADD' ? 'income' : 'expense', amount: Number(leg.qty ?? 0) * Number(leg.unitPrice ?? 1), time: leg.time ?? '00:00:00', tag: leg.tag ?? null, destination: leg.destination ?? null, transactionNumber: leg.transactionNumber ?? null, source: leg.source === 'receipt_ai' ? 'receipt_ai' : 'manual', dateInferred: false, createdAt: stamp(), updatedAt: stamp() })); legs = [...legs, ...group]; result = { legs: group }; break }
+        case 'transactions.updateGroup': { if (visualState === 'edit-transaction-update-error') { await new Promise((resolve) => window.setTimeout(resolve, 320)); throw new BridgeRequestError('MOCK_ERROR', 'Could not update transaction.', undefined, operation) } const { groupId, legs: updated } = payload as BridgeOperations['transactions.updateGroup']['payload']; const group = updated.map(leg => ({ ...leg, id: createRandomId(), groupId, type: leg.direction === 'ADD' ? 'income' : 'expense', amount: Number(leg.qty ?? 0) * Number(leg.unitPrice ?? 1), time: leg.time ?? '00:00:00', tag: leg.tag ?? null, destination: leg.destination ?? null, transactionNumber: leg.transactionNumber ?? null, source: leg.source === 'receipt_ai' ? 'receipt_ai' : 'manual', dateInferred: false, createdAt: stamp(), updatedAt: stamp() })); legs = [...legs.filter(leg => leg.groupId !== groupId), ...group]; transactions = transactions.filter(item => (item.groupId || item.id) !== groupId); result = { legs: group }; break }
+        case 'transactions.deleteGroup': { if (visualState === 'edit-transaction-delete-error') { await new Promise((resolve) => window.setTimeout(resolve, 320)); throw new BridgeRequestError('MOCK_ERROR', 'Could not delete transaction.', undefined, operation) } const { groupId } = payload as BridgeOperations['transactions.deleteGroup']['payload']; legs = legs.filter(leg => leg.groupId !== groupId); transactions = transactions.filter(item => (item.groupId || item.id) !== groupId); result = { groupId }; break }
         case 'accounts.list': result = [...accounts]; break
-        case 'accounts.create': { const account = { ...(payload as BridgeOperations['accounts.create']['payload']).account, accountId: createRandomId() } as Account; accounts = [...accounts, account]; result = account; break }
+        case 'accounts.create': { const input = (payload as BridgeOperations['accounts.create']['payload']).account; const base = input.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'account'; let accountId = input.accountId ?? base; let suffix = 2; while (accounts.some(item => item.accountId === accountId)) accountId = `${base}-${suffix++}`; const account = { ...input, accountId } as Account; accounts = [...accounts, account]; result = account; break }
         case 'accounts.update': { const update = payload as BridgeOperations['accounts.update']['payload']; accounts = accounts.map(item => item.accountId === update.accountId ? { ...item, ...update.account } : item); result = accounts.find(item => item.accountId === update.accountId); break }
         case 'holdings.list': result = [...holdings]; break
-        case 'holdings.create': { const holding = { ...(payload as BridgeOperations['holdings.create']['payload']).holding, holdingId: createRandomId() } as Holding; holdings = [...holdings, holding]; result = holding; break }
+        case 'holdings.create': { const input = (payload as BridgeOperations['holdings.create']['payload']).holding; const holding = { ...input, holdingId: input.holdingId ?? createRandomId(), trackProfit: input.trackProfit ?? (input.assetClass === 'us_stock' || input.assetClass === 'gold' || input.assetClass === 'other' || (input.assetClass === 'cash' && input.priceCurrency.toUpperCase() !== 'THB')) } as Holding; holdings = [...holdings, holding]; result = holding; break }
         case 'holdings.update': { const update = payload as BridgeOperations['holdings.update']['payload']; holdings = holdings.map(item => item.holdingId === update.holdingId ? { ...item, ...update.holding } : item); result = holdings.find(item => item.holdingId === update.holdingId); break }
         case 'prices.list': { const ids = (payload as BridgeOperations['prices.list']['payload']).holdingIds; result = prices.filter(price => !ids || ids.includes(price.holdingId)); break }
         case 'prices.append': { const added = (payload as BridgeOperations['prices.append']['payload']).prices; prices = [...prices, ...added]; result = { appended: added.length }; break }
@@ -181,9 +142,9 @@ export default function createMockBridge(): BridgeClient {
           const legacy = transactions.filter((item) => months.includes(item.date.slice(0, 7).replace('-', '_')))
           const grouped = legs.filter((item) => typeof item.date === 'string' && months.includes(String(item.date).slice(0, 7).replace('-', '_'))).map((item) => {
             const row = item as Record<string, unknown>
-            const amount = Math.max(0.01, Number(row.amount ?? Number(row.qty ?? 0) * Number(row.unitPrice ?? 1)))
+            const amount = Number(row.qty ?? row.amount ?? 0) * Number(row.unitPrice ?? 1)
             const category = typeof row.category === 'string' && row.category ? row.category : null
-            return { ...row, amount, type: category === 'Fees' || category === 'Tax' || row.direction === 'REMOVE' ? 'expense' : 'income', category, time: String(row.time ?? '12:00:00'), tag: null, destination: null, transactionNumber: null, source: 'manual', dateInferred: false, createdAt: iso, updatedAt: iso }
+            return { ...row, amount, type: row.direction === 'ADD' ? 'income' : 'expense', category, time: String(row.time ?? '00:00:00'), tag: row.tag ?? null, destination: row.destination ?? null, transactionNumber: row.transactionNumber ?? null, source: row.source ?? 'manual', dateInferred: false, createdAt: row.createdAt ?? iso, updatedAt: row.updatedAt ?? iso }
           }) as Transaction[]
           result = { transactions: [...legacy, ...grouped], skippedRows: 0 }
           break

@@ -588,12 +588,15 @@ class BridgeController {
         'account_id': 'accountId',
         'price_currency': 'priceCurrency',
         'asset_class': 'assetClass',
+        'track_profit': 'trackProfit',
       },
       'prices': {'holding_id': 'holdingId', 'price_currency': 'priceCurrency'},
     };
     final mapping = mappings[kind] ?? const <String, String>{};
     Object? convert(String key, Object? value) {
-      if (key == 'in_default_boundary' || key == 'archived') {
+      if (key == 'in_default_boundary' ||
+          key == 'archived' ||
+          key == 'track_profit') {
         return value.toString().toLowerCase() == 'true';
       }
       if (key == 'order' || key == 'price') {
