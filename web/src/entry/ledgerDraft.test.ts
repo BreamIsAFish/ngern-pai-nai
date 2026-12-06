@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { toLegs, groupLegs, type Pricing } from '../ledger/engine'
 import { sampleAccounts, sampleHoldings, samplePrices } from '../ledger/sampleData'
-import { buildLegs, draftFromGroup, linkToAmount, linkToPrice, newCost, newDraft, validateDraft, type DraftContext, type LedgerDraft } from './ledgerDraft'
+import { buildLegs, draftFromGroup, isValidAmountInput, linkToAmount, linkToPrice, newCost, newDraft, validateDraft, type DraftContext, type LedgerDraft } from './ledgerDraft'
 import type { Transaction } from '../transactions/model'
 
 const pricing: Pricing = { legs: [], prices: samplePrices, holdings: sampleHoldings }
@@ -10,6 +10,19 @@ const ctx: DraftContext = { accounts, holdings: sampleHoldings, pricing, selecte
 const base = () => newDraft(ctx)
 
 describe('new entries', () => {
+  it.each(['', '0', '200', '12.3', '.5', '0.423729', '34.215'])('accepts the amount input %s', value => {
+    expect(isValidAmountInput(value)).toBe(true)
+  })
+
+  it.each(['-20', '12a', '1,000', '0.123456789', '1.2.3', ' '])('rejects the malformed amount input %s', value => {
+    expect(isValidAmountInput(value)).toBe(false)
+  })
+
+  it('rejects malformed draft amounts even when numeric parsing would otherwise accept them', () => {
+    const draft = { ...base(), from: { ...base().from, qty: '1,000' } }
+    expect(validateDraft(draft, sampleHoldings, new Date('2026-12-05T11:00:00')).fromQty).toBeTruthy()
+  })
+
   it('starts as a Remove from the selected account with empty amounts', () => {
     const draft = base()
     expect(draft.mode).toBe('remove')

@@ -43,6 +43,9 @@ export const num = (value: string) => {
   return value.trim() !== '' && Number.isFinite(parsed) ? parsed : NaN
 }
 
+/** Plain decimal text accepted by amount, quantity and price fields: no sign, commas or letters, up to 8 decimals (fractional shares, gold, rates). */
+export const isValidAmountInput = (value: string) => /^(?:\d+(?:\.\d{0,8})?|\.\d{1,8})?$/.test(value)
+
 const trim = (value: number, digits = 6) => String(Number(value.toFixed(digits)))
 
 /** Rate used for USD amounts in this draft: a USD cash side's rate first, then the latest saved rate. */
@@ -166,8 +169,8 @@ export function validateDraft(draft: LedgerDraft, holdings: Holding[], now = new
   const check = (side: SideDraft, prefix: 'from' | 'to') => {
     const holding = byId(holdings, side.holdingId)
     if (!holding) { errors.holding = 'Choose a holding'; return }
-    if (!(num(side.qty) > 0)) errors[`${prefix}Qty`] = 'Enter an amount above 0'
-    if (priceKind(holding) !== 'none' && !(num(side.price) > 0)) errors[`${prefix}Price`] = priceKind(holding) === 'rate' ? 'Enter the rate' : 'Enter a price'
+    if (!isValidAmountInput(side.qty) || !(num(side.qty) > 0)) errors[`${prefix}Qty`] = 'Enter an amount above 0'
+    if (priceKind(holding) !== 'none' && (!isValidAmountInput(side.price) || !(num(side.price) > 0))) errors[`${prefix}Price`] = priceKind(holding) === 'rate' ? 'Enter the rate' : 'Enter a price'
   }
   if (draft.mode !== 'add') check(draft.from, 'from')
   if (draft.mode !== 'remove') check(draft.to, 'to')
@@ -178,7 +181,7 @@ export function validateDraft(draft: LedgerDraft, holdings: Holding[], now = new
   if (draft.evidenceUrl.trim() && !/^https?:\/\/\S+$/i.test(draft.evidenceUrl.trim())) errors.evidence = 'Use a link that starts with https://'
   const costErrors: Record<string, string> = {}
   for (const cost of draft.costs) {
-    if (!(num(cost.amount) > 0)) costErrors[cost.key] = 'Enter an amount above 0'
+    if (!isValidAmountInput(cost.amount) || !(num(cost.amount) > 0)) costErrors[cost.key] = 'Enter an amount above 0'
     else if (!byId(holdings, cost.holdingId)) costErrors[cost.key] = 'Choose who pays'
   }
   if (Object.keys(costErrors).length) errors.costs = costErrors

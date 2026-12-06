@@ -30,6 +30,13 @@ describe('accounts-v1 migration', () => {
     expect(result.migrationReport?.messages.join(' ')).toContain('gold purchase g1')
   })
 
+  it('adds the v4 track_profit column with profit tracking disabled for migrated cash and FX holdings', () => {
+    const result = accountsV1.up(workbook)
+    const [header, ...rows] = result.sheets.Holdings
+    expect(header).toContain('track_profit')
+    expect(rows.map(row => row[header.indexOf('track_profit')])).toEqual(['FALSE', 'FALSE', 'FALSE', 'FALSE', 'FALSE'])
+  })
+
   it('returns exactly to the v3 workbook when rolled back', () => {
     expect(accountsV1.down(accountsV1.up(workbook))).toEqual(workbook)
   })
