@@ -41,7 +41,7 @@ export default function ActivityList({ groups, scope, accounts, holdings, catego
     const subtitle = [uncategorized ? UNCATEGORIZED : '', first.note && !title.toLowerCase().startsWith(first.note.toLowerCase()) ? first.note : '', accountsTouched, tags, costTotal ? `+ ${thb(costTotal)} costs` : ''].filter(Boolean).join(' · ')
     const holding = holdingOf(first.holdingId)
     const original = holding && !(holding.assetClass === 'cash' && holding.priceCurrency.toUpperCase() === 'THB')
-      ? holding.assetClass === 'cash' ? money(first.qty, holding.priceCurrency) : `${quantity(first.qty)} ${holding.symbol}`
+      ? holding.assetClass === 'cash' ? money(first.qty, holding.priceCurrency) : `${quantity(first.qty)} ${holding.name}`
       : undefined
     const category = categories.find(item => item.name === result.category)
     const base = { group, title, subtitle, original, iconUrl: category?.iconUrl ?? null }

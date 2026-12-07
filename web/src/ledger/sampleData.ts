@@ -33,9 +33,9 @@ export const sampleHoldings: Holding[] = [
   { holdingId: 'truemoney-cash-thb', accountId: 'truemoney', symbol: 'THB', name: 'Cash', unit: '', priceCurrency: 'THB', assetClass: 'cash', archived: false, trackProfit: false },
   { holdingId: 'cash-cash-thb', accountId: 'cash', symbol: 'THB', name: 'Cash', unit: '', priceCurrency: 'THB', assetClass: 'cash', archived: false, trackProfit: false },
   { holdingId: 'dime-cash-usd', accountId: 'dime', symbol: 'USD', name: 'USD cash', unit: '', priceCurrency: 'USD', assetClass: 'cash', archived: false, trackProfit: true },
-  { holdingId: 'dime-nvda', accountId: 'dime', symbol: 'NVDA', name: 'NVIDIA', unit: 'share', priceCurrency: 'USD', assetClass: 'us_stock', archived: false, trackProfit: true },
-  { holdingId: 'dime-voo', accountId: 'dime', symbol: 'VOO', name: 'Vanguard S&P 500', unit: 'share', priceCurrency: 'USD', assetClass: 'us_stock', archived: false, trackProfit: true },
-  { holdingId: 'gold-bar', accountId: 'gold', symbol: 'GOLD', name: 'Gold bar', unit: 'baht-weight', priceCurrency: 'THB', assetClass: 'gold', archived: false, trackProfit: true },
+  { holdingId: 'dime-nvda', accountId: 'dime', symbol: 'NVDA', name: 'NVDA', unit: 'share', priceCurrency: 'USD', assetClass: 'us_stock', archived: false, trackProfit: true },
+  { holdingId: 'dime-voo', accountId: 'dime', symbol: 'VOO', name: 'VOO', unit: 'share', priceCurrency: 'USD', assetClass: 'us_stock', archived: false, trackProfit: true },
+  { holdingId: 'gold-bar', accountId: 'gold', symbol: 'GOLD', name: 'GOLD', unit: 'baht-weight', priceCurrency: 'THB', assetClass: 'gold', archived: false, trackProfit: true },
 ]
 
 export const samplePrices: Price[] = [

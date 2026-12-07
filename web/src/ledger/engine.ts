@@ -392,7 +392,7 @@ export function valueSeries(scope: Scope, start: string, end: string, pricing: P
 
 export interface Describe { holdings: Holding[]; accountName(id: string): string }
 
-const unitLabel = (holding?: Holding) => holding ? (holding.assetClass === 'cash' ? holding.priceCurrency.toUpperCase() : holding.symbol) : ''
+const unitLabel = (holding?: Holding) => holding ? (holding.assetClass === 'cash' ? holding.priceCurrency.toUpperCase() : holding.name) : ''
 
 /** A short title for a group when it has no category. */
 export function describeGroup(group: LedgerGroup, ctx: Describe): string {

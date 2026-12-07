@@ -35,7 +35,7 @@ export default function ProfitView({ scope, end, pricing, holdings, readOnly, on
   const series = useMemo(() => valueSeries(scope, start, end, pricing), [scope, start, end, pricing])
   const priceable = holdings.filter(holding => holding.trackProfit && !holding.archived && holding.assetClass !== 'cash' && (scope === 'all' || holding.accountId === scope))
   const needsFx = holdings.some(holding => !holding.archived && holding.priceCurrency.toUpperCase() === 'USD' && (scope === 'all' || holding.accountId === scope))
-  const priceRows = [...(needsFx ? [{ id: FX_HOLDING, label: 'USD/THB', currency: 'THB' }] : []), ...priceable.map(holding => ({ id: holding.holdingId, label: holding.symbol, currency: holding.priceCurrency }))]
+  const priceRows = [...(needsFx ? [{ id: FX_HOLDING, label: 'USD/THB', currency: 'THB' }] : []), ...priceable.map(holding => ({ id: holding.holdingId, label: holding.name, currency: holding.priceCurrency }))]
   const today = localDateValue()
   const latest = (id: string) => {
     if (id === FX_HOLDING) { const rate = fxRate(today, pricing); const saved = pricing.prices.filter(price => price.holdingId === FX_HOLDING).sort((a, b) => b.date.localeCompare(a.date))[0]; return rate ? { price: rate, currency: 'THB', date: saved?.date ?? today } : undefined }
@@ -68,8 +68,8 @@ export default function ProfitView({ scope, end, pricing, holdings, readOnly, on
     <h2 className="section-title">Holdings</h2>
     {!list.length && <p className="empty-note">No tracked holdings here. Turn on “Track profit” for a holding in Settings → Accounts &amp; holdings.</p>}
     <div className="holding-list">{list.map(item => <div className="holding-row" key={item.holding.holdingId}>
-      <span className={`ticker asset-${item.holding.assetClass}`}>{(item.holding.assetClass === 'cash' ? item.holding.priceCurrency : item.holding.symbol).slice(0, 4)}</span>
-      <span className="holding-copy"><strong>{item.holding.assetClass === 'cash' ? `${item.holding.priceCurrency} cash` : item.holding.symbol}</strong><small>{quantity(item.qty)} {item.holding.assetClass === 'cash' ? item.holding.priceCurrency : item.holding.unit} · avg {thb(item.avgCostThb)}</small></span>
+      <span className={`ticker asset-${item.holding.assetClass}`}>{(item.holding.assetClass === 'cash' ? item.holding.priceCurrency : item.holding.name).slice(0, 4).toUpperCase()}</span>
+      <span className="holding-copy"><strong>{item.holding.assetClass === 'cash' ? `${item.holding.priceCurrency} cash` : item.holding.name}</strong><small>{quantity(item.qty)} {item.holding.assetClass === 'cash' ? item.holding.priceCurrency : item.holding.unit} · avg {thb(item.avgCostThb)}</small></span>
       <span className="holding-number"><b className={item.valueThb < 0 ? 'negative' : ''}>{thb(item.valueThb)}</b><small className={item.unrealizedThb < -0.004 ? 'negative' : item.unrealizedThb > 0.004 ? 'positive' : ''}>{signedThb(item.unrealizedThb)} · {item.percent >= 0 ? '+' : '−'}{Math.abs(item.percent).toFixed(1)}%</small></span>
     </div>)}</div>
     {priceRows.length > 0 && <>

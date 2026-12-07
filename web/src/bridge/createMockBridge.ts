@@ -117,7 +117,7 @@ export default function createMockBridge(): BridgeClient {
           break
         }
         case 'holdings.list': result = [...holdings]; break
-        case 'holdings.create': { const input = (payload as BridgeOperations['holdings.create']['payload']).holding; const holding = { ...input, holdingId: input.holdingId ?? createRandomId(), trackProfit: input.trackProfit ?? (input.assetClass === 'us_stock' || input.assetClass === 'gold' || input.assetClass === 'other' || (input.assetClass === 'cash' && input.priceCurrency.toUpperCase() !== 'THB')) } as Holding; holdings = [...holdings, holding]; result = holding; break }
+        case 'holdings.create': { const input = (payload as BridgeOperations['holdings.create']['payload']).holding; const holding = { ...input, holdingId: input.holdingId ?? createRandomId(), trackProfit: input.trackProfit ?? (input.assetClass !== 'cash' || input.priceCurrency.toUpperCase() !== 'THB') } as Holding; holdings = [...holdings, holding]; result = holding; break }
         case 'holdings.update': { const update = payload as BridgeOperations['holdings.update']['payload']; holdings = holdings.map(item => item.holdingId === update.holdingId ? { ...item, ...update.holding } : item); result = holdings.find(item => item.holdingId === update.holdingId); break }
         case 'holdings.delete': {
           const { holdingId } = payload as BridgeOperations['holdings.delete']['payload']

@@ -129,6 +129,7 @@ describe('classification', () => {
     const accountName = (id: string) => ({ kbank: 'KBank', truemoney: 'TrueMoney' } as Record<string, string>)[id] ?? id
     const groups = groupLegs(p.legs)
     expect(describeGroup(groups.find(item => item.legs.some(leg => leg.holdingId === 'dime-nvda'))!, { holdings: sampleHoldings, accountName })).toBe('Buy NVDA 0.5')
+    expect(describeGroup(groups.find(item => item.legs.some(leg => leg.holdingId === 'dime-nvda'))!, { holdings: sampleHoldings.map(holding => holding.holdingId === 'dime-nvda' ? { ...holding, name: 'NVIDIA' } : holding), accountName })).toBe('Buy NVIDIA 0.5')
     expect(describeGroup(groups.find(item => item.legs.some(leg => leg.holdingId === 'truemoney-cash-thb' && leg.direction === 'ADD' && !leg.category))!, { holdings: sampleHoldings, accountName })).toBe('KBank → TrueMoney')
   })
 })

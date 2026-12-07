@@ -61,7 +61,7 @@ export default function AccountsManager({ accounts, holdings, groups, readOnly, 
     () => holding
       ? bridge.request('holdings.update', { holdingId: holding.holdingId, holding: input })
       : bridge.request('holdings.create', { holding: { ...input, holdingId: holdingIdFor(input, holdings) } }),
-    'Could not save the holding.', holding ? 'Holding saved.' : `${input.symbol} added.`)
+    'Could not save the holding.', holding ? 'Holding saved.' : `${input.name} added.`)
   const move = async (account: Account, delta: -1 | 1) => {
     const current = optimisticOrder
       ? optimisticOrder.map(id => accounts.find(item => item.accountId === id)).filter((item): item is Account => Boolean(item)).map((item, index) => ({ ...item, order: index + 1 }))
@@ -120,10 +120,10 @@ export default function AccountsManager({ accounts, holdings, groups, readOnly, 
         <ul className="manager-holdings">
           {accountHoldings.map(holding => <li key={holding.holdingId} className={holding.archived ? 'archived' : ''}>
             <button className="manager-holding" disabled={readOnly} onClick={() => setEditing({ kind: 'holding', holding })} type="button">
-              <strong>{holding.assetClass === 'cash' ? `${holding.priceCurrency} cash` : holding.symbol}</strong>
-              <small>{[holding.assetClass === 'cash' || holding.name === holding.symbol ? null : holding.name, holding.unit || null, holding.priceCurrency, assetClassLabel(holding.assetClass), holding.archived ? 'archived' : null].filter(Boolean).join(' · ')}</small>
+              <strong>{holding.assetClass === 'cash' ? `${holding.priceCurrency} cash` : holding.name}</strong>
+              <small>{[holding.unit || null, holding.priceCurrency, assetClassLabel(holding.assetClass), holding.archived ? 'archived' : null].filter(Boolean).join(' · ')}</small>
             </button>
-            <label className="mini-switch"><span>Profit</span><input aria-label={`Track profit for ${holding.symbol}`} checked={trackOverride[holding.holdingId] ?? holding.trackProfit} disabled={readOnly} onChange={event => void toggleTrack(holding, event.target.checked)} role="switch" type="checkbox" /></label>
+            <label className="mini-switch"><span>Profit</span><input aria-label={`Track profit for ${holding.name}`} checked={trackOverride[holding.holdingId] ?? holding.trackProfit} disabled={readOnly} onChange={event => void toggleTrack(holding, event.target.checked)} role="switch" type="checkbox" /></label>
           </li>)}
         </ul>
         {!account.archived && <button className="text-action" disabled={readOnly} onClick={() => setEditing({ kind: 'holding', accountId: account.accountId })} type="button">+ Add holding</button>}

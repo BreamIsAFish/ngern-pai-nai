@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { toLegs, groupLegs, type Pricing } from '../ledger/engine'
 import { sampleAccounts, sampleHoldings, samplePrices } from '../ledger/sampleData'
-import { buildLegs, draftFromGroup, isValidAmountInput, linkToAmount, linkToPrice, newCost, newDraft, validateDraft, type DraftContext, type LedgerDraft } from './ledgerDraft'
+import { buildLegs, draftFromGroup, isValidAmountInput, linkToAmount, linkToPrice, newCost, newDraft, priceKind, validateDraft, type DraftContext, type LedgerDraft } from './ledgerDraft'
 import type { Transaction } from '../transactions/model'
 
 const pricing: Pricing = { legs: [], prices: samplePrices, holdings: sampleHoldings }
@@ -10,6 +10,10 @@ const ctx: DraftContext = { accounts, holdings: sampleHoldings, pricing, selecte
 const base = () => newDraft(ctx)
 
 describe('new entries', () => {
+  it.each(['', 'other'])('uses per-unit pricing for asset class %s', assetClass => {
+    expect(priceKind({ ...sampleHoldings[4], assetClass })).toBe('unit')
+  })
+
   it.each(['', '0', '200', '12.3', '.5', '0.423729', '34.215'])('accepts the amount input %s', value => {
     expect(isValidAmountInput(value)).toBe(true)
   })

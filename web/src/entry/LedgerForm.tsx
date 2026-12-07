@@ -146,7 +146,7 @@ export default function LedgerForm({ accounts, holdings, categories, tags, prici
         <label className="field"><span>Account</span><select aria-label={`${title} account`} value={side.accountId} onChange={event => chooseAccount(key, event.target.value)}>{activeAccounts.map(account => <option key={account.accountId} value={account.accountId}>{account.name}</option>)}</select></label>
         <label className="field"><span>Holding</span><select aria-label={`${title} holding`} value={side.holdingId} onChange={event => chooseHolding(key, event.target.value)}>
           {!accountHoldings.length && <option value="">No holdings yet</option>}
-          {accountHoldings.map(item => <option key={item.holdingId} value={item.holdingId}>{item.assetClass === 'cash' ? `${item.priceCurrency} cash` : `${item.symbol}${item.name && item.name !== item.symbol ? ` · ${item.name}` : ''}`}</option>)}
+          {accountHoldings.map(item => <option key={item.holdingId} value={item.holdingId}>{item.assetClass === 'cash' ? `${item.priceCurrency} cash` : item.name}</option>)}
           <option value="__new__">+ New holding…</option>
         </select></label>
       </div>
@@ -169,7 +169,7 @@ export default function LedgerForm({ accounts, holdings, categories, tags, prici
     if (!from || !to) return null
     const fromQty = num(draft.from.qty), toQty = num(draft.to.qty)
     if (!(fromQty > 0 && toQty > 0)) return null
-    const label = (holding: Holding) => holding.assetClass === 'cash' ? holding.priceCurrency.toUpperCase() : holding.symbol
+    const label = (holding: Holding) => holding.assetClass === 'cash' ? holding.priceCurrency.toUpperCase() : holding.name
     if (from.holdingId === to.holdingId) return null
     if (priceKind(to) === 'unit') return `1 ${label(to)} = ${money(fromQty / toQty, from.assetClass === 'cash' ? from.priceCurrency : 'THB')}`
     if (priceKind(from) === 'unit') return `1 ${label(from)} = ${money(toQty / fromQty, to.priceCurrency)}`
@@ -231,7 +231,7 @@ export default function LedgerForm({ accounts, holdings, categories, tags, prici
               <label className="field"><span>Category</span><select aria-label="Cost category" value={cost.category} onChange={event => setCost(cost.key, { category: event.target.value })}>{costCategories.map(name => <option key={name}>{name}</option>)}</select></label>
             </div>
             <div className="field-row">
-              <label className="field"><span>Paid from</span><select aria-label="Cost paid from" value={cost.holdingId} onChange={event => setCost(cost.key, { holdingId: event.target.value })}>{payers.map(item => <option key={item.holdingId} value={item.holdingId}>{accounts.find(account => account.accountId === item.accountId)?.name} · {item.assetClass === 'cash' ? `${item.priceCurrency} cash` : item.symbol}</option>)}</select></label>
+              <label className="field"><span>Paid from</span><select aria-label="Cost paid from" value={cost.holdingId} onChange={event => setCost(cost.key, { holdingId: event.target.value })}>{payers.map(item => <option key={item.holdingId} value={item.holdingId}>{accounts.find(account => account.accountId === item.accountId)?.name} · {item.assetClass === 'cash' ? `${item.priceCurrency} cash` : item.name}</option>)}</select></label>
               <label className="field"><span>Label</span><input aria-label="Cost label" placeholder="Commission" value={cost.label} onChange={event => setCost(cost.key, { label: event.target.value })} /></label>
             </div>
             {error && <em className="field-error">{error}</em>}
