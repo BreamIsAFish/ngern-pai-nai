@@ -72,6 +72,12 @@ class BridgeController {
         id: request.id,
         data: await _route(request),
       );
+    } on SheetRateLimited {
+      return _failure(
+        requestId,
+        'RATE_LIMITED',
+        'Google is busy. Try again in a minute.',
+      );
     } on GoogleAuthCancelled {
       return _failure(
         requestId,
@@ -198,7 +204,9 @@ class BridgeController {
       'sheet.backupCopy' => _backupCopy(request.payload),
       'sheet.readWorkbook' => _readWorkbook(request.payload),
       'sheet.writeWorkbook' => _writeWorkbook(request.payload),
-      'sheet.listTabs' => _sheets.listTabs(),
+      'sheet.listTabs' => _sheets.listTabs(
+        force: request.payload['force'] == true,
+      ),
       'ai.getStatus' => _aiStatus(),
       'ai.openSettings' => _showAiSettings(),
       'receipts.acceptPrivacy' => _acceptReceiptPrivacy(),
@@ -216,8 +224,10 @@ class BridgeController {
       'transactions.updateGroup' => _updateTransactionGroup(request.payload),
       'transactions.deleteGroup' => _deleteTransactionGroup(request.payload),
       'accounts.list' => _listLedgerTable('accounts'),
+      'data.initialTables' => _initialTables(request.payload),
       'accounts.create' => _createLedgerItem(request.payload, 'account'),
       'accounts.update' => _updateLedgerItem(request.payload, 'account'),
+      'accounts.reorder' => _reorderAccounts(request.payload),
       'accounts.delete' => _deleteLedgerItem(request.payload, 'account'),
       'holdings.list' => _listLedgerTable('holdings'),
       'holdings.create' => _createLedgerItem(request.payload, 'holding'),
@@ -253,6 +263,7 @@ class BridgeController {
       operation == 'sheet.writeWorkbook' ||
       operation.startsWith('accounts.create') ||
       operation.startsWith('accounts.update') ||
+      operation == 'accounts.reorder' ||
       operation.startsWith('accounts.delete') ||
       operation.startsWith('holdings.create') ||
       operation.startsWith('holdings.update') ||
@@ -470,7 +481,10 @@ class BridgeController {
     Map<String, dynamic> payload,
   ) async {
     final months = _stringList(payload['utcMonths']);
-    final result = await _sheets.listTransactions(months);
+    final result = await _sheets.listTransactions(
+      months,
+      force: payload['force'] == true,
+    );
     return {
       'transactions': result.records.map((record) => record.toJson()).toList(),
       'skippedRows': result.skippedRows,
@@ -539,6 +553,54 @@ class BridgeController {
     return rows.map((row) => _wireFields(row, kind)).toList();
   }
 
+  Future<Map<String, dynamic>> _initialTables(
+    Map<String, dynamic> payload,
+  ) async {
+    final tables = await _sheets.listInitialTables(
+      force: payload['force'] == true,
+    );
+    return {
+      'accounts': tables['Accounts']!
+          .map((row) => _wireFields(row, 'accounts'))
+          .toList(),
+      'holdings': tables['Holdings']!
+          .map((row) => _wireFields(row, 'holdings'))
+          .toList(),
+      'prices': tables['Prices']!
+          .map((row) => _wireFields(row, 'prices'))
+          .toList(),
+      'categories': tables['Categories']!
+          .where((row) => row['id'] != '')
+          .map(
+            (row) => CategoryRecord.fromSheetRow(
+              [
+                'id',
+                'name',
+                'type',
+                'icon_url',
+                'is_default',
+                'created_at',
+                'updated_at',
+              ].map((key) => row[key]).toList(),
+            ).toJson(),
+          )
+          .toList(),
+      'tags': tables['Tags']!
+          .where((row) => row['id'] != '')
+          .map(
+            (row) => TagRecord.fromSheetRow(
+              [
+                'id',
+                'name',
+                'created_at',
+                'updated_at',
+              ].map((key) => row[key]).toList(),
+            ).toJson(),
+          )
+          .toList(),
+    };
+  }
+
   Future<Map<String, dynamic>> _createLedgerItem(
     Map<String, dynamic> payload,
     String kind,
@@ -561,6 +623,13 @@ class BridgeController {
         ? await _sheets.updateAccount(id, input)
         : await _sheets.updateHolding(id, input);
     return _wireFields(row, kind == 'account' ? 'accounts' : 'holdings');
+  }
+
+  Future<Map<String, dynamic>> _reorderAccounts(
+    Map<String, dynamic> payload,
+  ) async {
+    await _sheets.reorderAccounts(_stringList(payload['accountIds']));
+    return {'reordered': true};
   }
 
   Future<Map<String, dynamic>> _deleteLedgerItem(

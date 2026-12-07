@@ -1,9 +1,10 @@
-import bridge from '../bridge/client'
 import type { Account, Holding } from '../bridge/types'
+import bridge from '../bridge/client'
 
 export const defaultTrackProfit = (assetClass: string, priceCurrency: string) => !(assetClass === 'cash' && priceCurrency.toUpperCase() === 'THB')
 
 export interface NewAccount { name: string; baseCurrency: string; inDefaultBoundary: boolean }
+
 
 /** Creates an account and its cash holding in the account's currency. */
 export async function createAccountWithCash(input: NewAccount, accounts: Account[]): Promise<{ account: Account; holding: Holding }> {

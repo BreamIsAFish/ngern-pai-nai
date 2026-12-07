@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import bridge from '../bridge/client'
 import type { Account, Holding } from '../bridge/types'
 import type { ReportError } from '../ui/errorDetails'
@@ -6,6 +6,7 @@ import Icon from '../ui/Icon'
 import AccountForm from './AccountForm'
 import HoldingForm, { assetClassLabel } from './HoldingForm'
 import { createAccountWithCash, holdingIdFor, type HoldingInput, type NewAccount } from './accountActions'
+import reorderAccountIds from './reorderAccountIds'
 import type { LedgerGroup } from '../ledger/engine'
 import { ConfirmDialog } from '../ui/Sheet'
 
@@ -30,8 +31,13 @@ export default function AccountsManager({ accounts, holdings, groups, readOnly, 
   const [busy, setBusy] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
   const [trackOverride, setTrackOverride] = useState<Record<string, boolean>>({})
+  const [optimisticOrder, setOptimisticOrder] = useState<string[]>()
+  const reorderTimer = useRef<number | undefined>(undefined)
+  const pendingOrder = useRef<string[] | undefined>(undefined)
   const ordered = [...accounts].sort((a, b) => a.order - b.order)
-  const visible = ordered.filter(account => showArchived || !account.archived)
+  const displayed = optimisticOrder ? [...accounts].sort((a, b) => optimisticOrder.indexOf(a.accountId) - optimisticOrder.indexOf(b.accountId)) : ordered
+  const visible = displayed.filter(account => showArchived || !account.archived)
+  const activeAccounts = (optimisticOrder ? displayed : ordered).filter(item => !item.archived)
   const archivedCount = accounts.filter(account => account.archived).length
   const legs = groups.flatMap(group => group.legs)
   const holdingLegCount = (holding: Holding) => legs.filter(leg => leg.holdingId === holding.holdingId).length
@@ -56,14 +62,25 @@ export default function AccountsManager({ accounts, holdings, groups, readOnly, 
       ? bridge.request('holdings.update', { holdingId: holding.holdingId, holding: input })
       : bridge.request('holdings.create', { holding: { ...input, holdingId: holdingIdFor(input, holdings) } }),
     'Could not save the holding.', holding ? 'Holding saved.' : `${input.symbol} added.`)
-  const move = (account: Account, delta: -1 | 1) => run(async () => {
-    const list = ordered.filter(item => !item.archived)
-    const index = list.findIndex(item => item.accountId === account.accountId)
-    const target = index + delta
-    if (index < 0 || target < 0 || target >= list.length) return
-    ;[list[index], list[target]] = [list[target], list[index]]
-    await Promise.all(list.map((item, order) => item.order === order + 1 ? null : bridge.request('accounts.update', { accountId: item.accountId, account: { order: order + 1 } })))
-  }, 'Could not reorder the accounts.', 'Account order saved.')
+  const move = async (account: Account, delta: -1 | 1) => {
+    const current = optimisticOrder
+      ? optimisticOrder.map(id => accounts.find(item => item.accountId === id)).filter((item): item is Account => Boolean(item)).map((item, index) => ({ ...item, order: index + 1 }))
+      : ordered
+    const accountIds = reorderAccountIds(current, account.accountId, delta)
+    setOptimisticOrder(accountIds)
+    pendingOrder.current = accountIds
+    if (reorderTimer.current) window.clearTimeout(reorderTimer.current)
+    reorderTimer.current = window.setTimeout(() => {
+      const finalOrder = pendingOrder.current
+      if (!finalOrder) return
+      pendingOrder.current = undefined
+      void bridge.request('accounts.reorder', { accountIds: finalOrder })
+        .then(async () => { await onChanged(); setOptimisticOrder(undefined); onNotice('Account order saved.') })
+        .catch(caught => { setOptimisticOrder(undefined); onError(caught, 'Could not reorder the accounts.') })
+    }, 600)
+  }
+
+  useEffect(() => () => { if (reorderTimer.current) window.clearTimeout(reorderTimer.current) }, [])
   const toggleTrack = async (holding: Holding, trackProfit: boolean) => {
     // Show the switch change at once; the saved value replaces it after the reload.
     setTrackOverride(current => ({ ...current, [holding.holdingId]: trackProfit }))
@@ -86,7 +103,8 @@ export default function AccountsManager({ accounts, holdings, groups, readOnly, 
       <span />
     </header>
     <button className="primary-action wide" disabled={readOnly} onClick={() => setEditing({ kind: 'account' })} type="button">+ Add account</button>
-    {visible.map((account, index) => {
+    {visible.map(account => {
+      const activeIndex = activeAccounts.findIndex(item => item.accountId === account.accountId)
       const accountHoldings = holdings.filter(holding => holding.accountId === account.accountId && (showArchived || !holding.archived))
       return <section aria-label={account.name} className={`manager-card ${account.archived ? 'archived' : ''}`} key={account.accountId}>
         <div className="manager-account">
@@ -95,8 +113,8 @@ export default function AccountsManager({ accounts, holdings, groups, readOnly, 
             <small>{account.baseCurrency} · {account.inDefaultBoundary ? 'Counts in spending' : 'Not in spending'}</small>
           </button>
           {!account.archived && <div className="order-buttons">
-            <button aria-label={`Move ${account.name} up`} disabled={readOnly || busy || index === 0} onClick={() => void move(account, -1)} type="button">↑</button>
-            <button aria-label={`Move ${account.name} down`} disabled={readOnly || busy || index === visible.filter(item => !item.archived).length - 1} onClick={() => void move(account, 1)} type="button">↓</button>
+            <button aria-label={`Move ${account.name} up`} disabled={readOnly || busy || activeIndex === 0} onClick={() => void move(account, -1)} type="button">↑</button>
+            <button aria-label={`Move ${account.name} down`} disabled={readOnly || busy || activeIndex === activeAccounts.length - 1} onClick={() => void move(account, 1)} type="button">↓</button>
           </div>}
         </div>
         <ul className="manager-holdings">

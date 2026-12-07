@@ -37,6 +37,37 @@ TransactionRecord _record(String id, TransactionInput input) =>
     );
 
 void main() {
+  test(
+    'initial tables and transaction tabs use three Sheets reads total',
+    () async {
+      final transport = _SheetTransport([]);
+      final gateway = SheetsGateway(auth: _Auth(transport), store: _Store());
+      await gateway.listTabs();
+      await gateway.listInitialTables();
+      await gateway.listTransactions(['2025_09']);
+      expect(transport.readCalls, 3);
+    },
+  );
+
+  test('reorders cached accounts with zero reads and one write', () async {
+    final transport = _SheetTransport([]);
+    transport.tabs['Accounts'] = [
+      ['a', 'A', 'THB', 'TRUE', 1, 'FALSE'],
+      ['b', 'B', 'THB', 'TRUE', 2, 'FALSE'],
+    ];
+    final gateway = SheetsGateway(auth: _Auth(transport), store: _Store());
+    await gateway.listInitialTables();
+    transport.readCalls = 0;
+    transport.writeCalls = 0;
+    await gateway.reorderAccounts(['b', 'a']);
+    expect(transport.readCalls, 0);
+    expect(transport.writeCalls, 1);
+    expect(transport.writtenValues, [
+      [2],
+      [1],
+    ]);
+  });
+
   for (final source in ['manual', 'receipt_ai']) {
     for (final move in [false, true]) {
       test(
@@ -173,6 +204,9 @@ class _SheetTransport {
       };
   final Map<String, List<List<Object?>>> tabs;
   final List<String> mutations = [];
+  int readCalls = 0;
+  int writeCalls = 0;
+  List<List<Object?>>? writtenValues;
 
   Future<http.Response> handle(http.Request request) async {
     final path = request.url.path;
@@ -180,6 +214,18 @@ class _SheetTransport {
         ? <String, dynamic>{}
         : jsonDecode(request.body) as Map<String, dynamic>;
     Object response = {};
+    if (path.endsWith('/values:batchUpdate')) {
+      writeCalls++;
+      final updates = body['data'] as List;
+      writtenValues = (updates.single['values'] as List)
+          .map((row) => List<Object?>.from(row as List))
+          .toList();
+      return http.Response(
+        '{}',
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }
     if (path.endsWith(':batchUpdate')) {
       for (final change in body['requests'] as List) {
         if (change['addSheet'] != null) {
@@ -196,15 +242,39 @@ class _SheetTransport {
           throw StateError('Unexpected Sheets mutation: $body');
         }
       }
+    } else if (path.endsWith('/values:batchGet')) {
+      readCalls++;
+      final ranges =
+          request.url.queryParametersAll['ranges'] ?? const <String>[];
+      response = {
+        'valueRanges': [
+          for (final range in ranges)
+            {
+              'values': [
+                _headers(
+                  Uri.decodeComponent(
+                    range,
+                  ).split('!').first.replaceAll("'", ''),
+                ),
+                ...?tabs[Uri.decodeComponent(
+                  range,
+                ).split('!').first.replaceAll("'", '')],
+              ],
+            },
+        ],
+      };
     } else if (path.contains('/values/')) {
       final range = Uri.decodeComponent(path.split('/values/').last);
       final title = range.split('!').first;
       if (request.method == 'GET') {
+        readCalls++;
         response = {
           'values': range.endsWith('A1:N1')
               ? [SheetsGateway.legacyTransactionHeaders]
               : range.endsWith('O1:V1')
               ? [SheetsGateway.transactionHeaders.skip(14).toList()]
+              : range.endsWith('A:V')
+              ? [SheetsGateway.transactionHeaders, ...tabs[title]!]
               : tabs[title]!,
         };
       } else if (path.endsWith(':append')) {
@@ -227,6 +297,7 @@ class _SheetTransport {
         mutations.add('update $title $rowNumber');
       }
     } else if (request.method == 'GET' && path.endsWith('/sheet-1')) {
+      readCalls++;
       response = {
         'sheets': [
           for (var index = 0; index < tabs.length; index++)
@@ -247,6 +318,15 @@ class _SheetTransport {
       headers: {'content-type': 'application/json'},
     );
   }
+
+  List<String> _headers(String title) => switch (title) {
+    'Accounts' => SheetsGateway.accountHeaders,
+    'Holdings' => SheetsGateway.holdingHeaders,
+    'Prices' => SheetsGateway.priceHeaders,
+    'Categories' => SheetsGateway.categoryHeaders,
+    'Tags' => SheetsGateway.tagHeaders,
+    _ => SheetsGateway.transactionHeaders,
+  };
 }
 
 class _Client extends MockClient implements AuthClient {

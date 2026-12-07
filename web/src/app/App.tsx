@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import bridge from '../bridge/client'
 import type { AiStatus, AppStatus, MeowJotImportResult, Price, ReceiptImageSelection } from '../bridge/types'
 import AccountsManager from '../accounts/AccountsManager'
 import CategoryManager from '../categories/CategoryManager'
-import mapCategory, { type Category } from '../categories/model'
+import type { Category } from '../categories/model'
 import LedgerForm from '../entry/LedgerForm'
 import HomePage from '../home/HomePage'
 import MeowJotImportPage from '../imports/MeowJotImportPage'
@@ -21,7 +21,7 @@ import SetupPage from '../setup/SetupPage'
 import SpreadsheetRecoveryPage from '../setup/SpreadsheetRecoveryPage'
 import SummaryPage from '../summary/SummaryPage'
 import TagManager from '../tags/TagManager'
-import mapTag, { type Tag } from '../tags/model'
+import type { Tag } from '../tags/model'
 import mapTransaction, { type Transaction } from '../transactions/model'
 import { localDateValue } from '../transactions/time'
 import ErrorToast from '../ui/ErrorToast'
@@ -55,6 +55,7 @@ export default function App() {
   const [entry, setEntry] = useState<Entry | undefined>(visualState?.startsWith('add-') && visualState !== 'add-tag' ? {} : undefined)
   const [busy, setBusy] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  const lastResumeReload = useRef(0)
   const [syncing, setSyncing] = useState(false)
   const [loading, setLoading] = useState(true)
   const [upgrading, setUpgrading] = useState(false)
@@ -86,14 +87,19 @@ export default function App() {
 
   const setSelected = (id: string) => { setSelectedState(id); localStorage.setItem('selected-account', id) }
 
-  const reloadLedger = useCallback(async () => {
+  const reloadLedger = useCallback(async (force = false) => {
     setSyncing(true)
     try {
-      const { skipped } = await ledger.reload()
+      const { skipped } = await ledger.reload(force)
       if (skipped) setNotice(`${skipped} malformed Sheet row${skipped === 1 ? ' was' : 's were'} skipped.`)
     } catch (caught) { setError(caught, 'Could not load your transactions.') }
     finally { setSyncing(false) }
   }, [ledger.reload, setError]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const reloadLedgerTables = useCallback(async () => {
+    try { await ledger.reloadTables() }
+    catch (caught) { setError(caught, 'Could not load your accounts and holdings.') }
+  }, [ledger.reloadTables, setError])
 
   const load = useCallback(async ({ skipMigrations = false }: { skipMigrations?: boolean } = {}) => {
     setLoading(true)
@@ -120,9 +126,9 @@ export default function App() {
       }
       setStatus(nextStatus)
       if (nextStatus.signedIn && nextStatus.sheetReady && !nextStatus.schemaResetRequired) {
-        const [categoryRows, tagRows, loaded] = await Promise.all([bridge.request('categories.list', {}), bridge.request('tags.list', {}), ledger.reload()])
-        setCategories(categoryRows.map(mapCategory)); setTags(tagRows.map(mapTag))
-        if (loaded.skipped) setNotice(`${loaded.skipped} malformed Sheet row${loaded.skipped === 1 ? ' was' : 's were'} skipped.`)
+        const loaded = await ledger.reload()
+        setCategories(loaded.categories); setTags(loaded.tags)
+      if (loaded.skipped) setNotice(`${loaded.skipped} malformed Sheet row${loaded.skipped === 1 ? ' was' : 's were'} skipped.`)
       }
     } catch (caught) {
       setError(caught, 'Could not open your data.')
@@ -135,6 +141,17 @@ export default function App() {
     setErrorDetails(details)
   }
   useEffect(() => { void load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible' || !data.loaded || !status?.sheetReady) return
+      const now = Date.now()
+      if (now - lastResumeReload.current < 60_000) return
+      lastResumeReload.current = now
+      void reloadLedger(true)
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [data.loaded, reloadLedger, status?.sheetReady])
   useEffect(() => {
     if (visualState?.startsWith('edit-transaction') && data.groups[0] && !entry) setEntry({ group: data.groups[0] })
   }, [data.groups]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -227,7 +244,10 @@ export default function App() {
   const refreshSheetAccount = async () => {
     if (refreshing) return
     setRefreshing(true); setError(undefined)
-    try { setStatus(await bridge.request('sheet.bootstrap', {})) }
+    try {
+      setStatus(await bridge.request('sheet.bootstrap', {}))
+      await reloadLedger(true)
+    }
     catch (caught) { setError(caught, 'Could not refresh your Google Sheet account.') }
     finally { setRefreshing(false) }
   }
@@ -293,7 +313,7 @@ export default function App() {
       {screen === 'home' && <HomePage categories={categories} data={data} loading={syncing} month={month} monthPickerOpenInitially={visualState === 'home-month-picker'} readOnly={readOnly} selected={selected}
         onAdd={openAdd} onAddAccount={() => { if (!readOnly) { setAccountsReturnTo('home'); setScreen('accounts') } }} onMonthChange={changeMonth} onOpenGroup={openGroup} onOpenProfile={() => setScreen('profile')} onOpenSearch={() => setScreen('search')} onOpenSummary={() => setScreen('summary')} onSavePrices={savePrices} onScanReceipt={scanReceipt} onSelect={setSelected} />}
       {screen === 'profile' && <SettingsPage aiStatus={aiStatus} busy={busy} status={status} onAdd={openAdd} onDisconnect={() => void disconnect()} onHome={() => setScreen('home')} onImportMeowJot={() => { if (readOnly) return; setMeowJotImportResult(undefined); setScreen('meowjot-import') }} onLoadSampleData={() => void loadSampleData()} onManageAccounts={() => { setAccountsReturnTo('profile'); setScreen('accounts') }} onManageAi={() => void manageAi()} onManageCategories={() => { if (!readOnly) setScreen('categories') }} onManageSheet={() => setScreen('sheet')} onManageTags={() => { if (!readOnly) { setTagManagerAdding(false); setScreen('tags') } }} onRollback={() => { if (!readOnly) void rollbackSchema() }} onScanReceipt={scanReceipt} onSummary={() => setScreen('summary')} />}
-      {screen === 'accounts' && <AccountsManager accounts={data.accounts} holdings={data.holdings} groups={data.groups} readOnly={readOnly} onBack={() => setScreen(accountsReturnTo)} onChanged={reloadLedger} onError={setError} onNotice={setNotice} />}
+      {screen === 'accounts' && <AccountsManager accounts={data.accounts} holdings={data.holdings} groups={data.groups} readOnly={readOnly} onBack={() => setScreen(accountsReturnTo)} onChanged={reloadLedgerTables} onError={setError} onNotice={setNotice} />}
       {screen === 'sheet' && <GoogleSheetPage onBack={() => setScreen('profile')} onRefresh={() => void refreshSheetAccount()} refreshing={refreshing} status={status} />}
       {screen === 'meowjot-import' && <MeowJotImportPage busy={busy} onBack={() => setScreen('profile')} onImport={() => void importMeowJot()} result={meowJotImportResult} />}
       {screen === 'summary' && <SummaryPage categories={categories} data={data} latestMonth={localDateValue().slice(0, 7)} loading={syncing} month={month} monthPickerOpenInitially={visualState === 'summary-month-picker'} readOnly={readOnly} onAdd={openAdd} onBack={() => setScreen('home')} onChangeMonth={changeMonth} onOpenGroup={openGroup} onOpenProfile={() => setScreen('profile')} onScanReceipt={scanReceipt} />}

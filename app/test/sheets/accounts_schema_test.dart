@@ -87,6 +87,22 @@ class _SchemaTransport {
         ],
       });
     }
+    if (path.endsWith('/values:batchGet')) {
+      final ranges =
+          request.url.queryParametersAll['ranges'] ?? const <String>[];
+      return _json({
+        'valueRanges': [
+          for (final requested in ranges)
+            {
+              'values':
+                  tabs[Uri.decodeComponent(
+                    requested,
+                  ).split('!').first.replaceAll("'", '')] ??
+                  [],
+            },
+        ],
+      });
+    }
     if (path.endsWith(':batchUpdate')) {
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       for (final item in body['requests'] as List) {

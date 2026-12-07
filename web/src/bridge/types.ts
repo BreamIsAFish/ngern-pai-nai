@@ -79,7 +79,8 @@ export interface BridgeOperations {
   'sheet.backupCopy': { payload: { from: number; to: number }; result: { url: string } }
   'sheet.readWorkbook': { payload: { sheetNames: string[] }; result: WorkbookSnapshot }
   'sheet.writeWorkbook': { payload: { workbook: WorkbookSnapshot }; result: { written: string[] } }
-  'sheet.listTabs': { payload: Record<string, never>; result: string[] }
+  'sheet.listTabs': { payload: { force?: boolean }; result: string[] }
+  'data.initialTables': { payload: { force?: boolean }; result: { accounts: Account[]; holdings: Holding[]; prices: Price[]; categories: Category[]; tags: Tag[] } }
   'ai.getStatus': { payload: Record<string, never>; result: AiStatus }
   'ai.openSettings': { payload: Record<string, never>; result: AiStatus }
   'receipts.acceptPrivacy': { payload: Record<string, never>; result: { accepted: boolean } }
@@ -89,7 +90,7 @@ export interface BridgeOperations {
   'receipts.discard': { payload: { batchId: string }; result: { discarded: boolean } }
   'receipts.takeInterrupted': { payload: Record<string, never>; result: { completed: number } }
   'imports.meowjot': { payload: Record<string, never>; result: MeowJotImportResult }
-  'transactions.list': { payload: { utcMonths: string[] }; result: { transactions: Transaction[]; skippedRows: number } }
+  'transactions.list': { payload: { utcMonths: string[]; force?: boolean }; result: { transactions: Transaction[]; skippedRows: number } }
   'transactions.create': { payload: { transaction: TransactionInput }; result: Transaction }
   'transactions.update': {
     payload: { id: string; sourceUtcMonth: string; transaction: TransactionInput }
@@ -102,6 +103,7 @@ export interface BridgeOperations {
   'accounts.list': { payload: Record<string, never>; result: Account[] }
   'accounts.create': { payload: { account: Omit<Account, 'accountId'> & { accountId?: string } }; result: Account }
   'accounts.update': { payload: { accountId: string; account: Partial<Account> }; result: Account }
+  'accounts.reorder': { payload: { accountIds: string[] }; result: { reordered: boolean } }
   'accounts.delete': { payload: { accountId: string }; result: { accountId: string } }
   'holdings.list': { payload: Record<string, never>; result: Holding[] }
   'holdings.create': { payload: { holding: Omit<Holding, 'holdingId'> & { holdingId?: string } }; result: Holding }
