@@ -4,11 +4,12 @@ export const defaultTrackProfit = (assetClass: string, priceCurrency: string) =>
 
 export interface HoldingCurrencyUpdate { holdingId: string; holding: Pick<Holding, 'priceCurrency'> & Partial<Pick<Holding, 'trackProfit'>> }
 
-/** Plans currency changes for all holdings owned by an account. */
-export function planAccountCurrencyUpdate(accountId: string, holdings: Holding[], currency: string): HoldingCurrencyUpdate[] {
+/** Plans currency changes for holdings that followed their account's previous currency. */
+export function planAccountCurrencyUpdate(accountId: string, holdings: Holding[], oldCurrency: string, currency: string): HoldingCurrencyUpdate[] {
+  const previousPriceCurrency = oldCurrency.toUpperCase()
   const priceCurrency = currency.toUpperCase()
   return holdings
-    .filter(holding => holding.accountId === accountId)
+    .filter(holding => holding.accountId === accountId && holding.priceCurrency.toUpperCase() === previousPriceCurrency)
     .map(holding => ({
       holdingId: holding.holdingId,
       holding: {

@@ -18,14 +18,15 @@ describe('reorderAccountIds', () => {
 })
 
 describe('planAccountCurrencyUpdate', () => {
-  it('updates all owned holding currencies and recalculates only cash profit tracking', () => {
+  it('updates holdings that followed the old account currency and leaves other currencies alone', () => {
     const holdings: Holding[] = [
       { holdingId: 'wise-cash-thb', accountId: 'wise', symbol: 'THB', name: 'Cash', unit: '', priceCurrency: 'THB', assetClass: 'cash', archived: false, trackProfit: false },
       { holdingId: 'wise-fund', accountId: 'wise', symbol: 'FUND', name: 'Fund', unit: 'unit', priceCurrency: 'THB', assetClass: 'mutual_fund', archived: false, trackProfit: true },
+      { holdingId: 'wise-usd-stock', accountId: 'wise', symbol: 'NVDA', name: 'NVDA', unit: 'share', priceCurrency: 'USD', assetClass: 'us_stock', archived: false, trackProfit: true },
       { holdingId: 'other-cash-thb', accountId: 'other', symbol: 'THB', name: 'Cash', unit: '', priceCurrency: 'THB', assetClass: 'cash', archived: false, trackProfit: false },
     ]
 
-    expect(planAccountCurrencyUpdate('wise', holdings, 'USD')).toEqual([
+    expect(planAccountCurrencyUpdate('wise', holdings, 'THB', 'USD')).toEqual([
       { holdingId: 'wise-cash-thb', holding: { priceCurrency: 'USD', trackProfit: true } },
       { holdingId: 'wise-fund', holding: { priceCurrency: 'USD' } },
     ])
