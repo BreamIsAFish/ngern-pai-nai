@@ -1,7 +1,8 @@
 import type { Account, Holding } from '../bridge/types'
 import bridge from '../bridge/client'
+import { defaultTrackProfit } from './accountCurrencyUpdates'
 
-export const defaultTrackProfit = (assetClass: string, priceCurrency: string) => !(assetClass === 'cash' && priceCurrency.toUpperCase() === 'THB')
+export { defaultTrackProfit } from './accountCurrencyUpdates'
 
 export interface NewAccount { name: string; baseCurrency: string; inDefaultBoundary: boolean }
 

@@ -93,4 +93,20 @@ describe('account and investment sample data', () => {
     expect((await bridge.request('accounts.list', {})).some(item => item.accountId === account.accountId)).toBe(false)
     expect((await bridge.request('holdings.list', {})).some(item => item.accountId === account.accountId)).toBe(false)
   })
+
+  it('accepts account and holding currency updates', async () => {
+    const bridge = createMockBridge()
+    const account = await bridge.request('accounts.create', {
+      account: { name: 'Wise', baseCurrency: 'THB', inDefaultBoundary: false, order: 9, archived: false },
+    })
+    const holding = await bridge.request('holdings.create', {
+      holding: { holdingId: `${account.accountId}-cash-thb`, accountId: account.accountId, symbol: 'THB', name: 'Cash', unit: '', priceCurrency: 'THB', assetClass: 'cash', archived: false, trackProfit: false },
+    })
+
+    await bridge.request('accounts.update', { accountId: account.accountId, account: { baseCurrency: 'USD' } })
+    await bridge.request('holdings.update', { holdingId: holding.holdingId, holding: { priceCurrency: 'USD', trackProfit: true } })
+
+    expect((await bridge.request('accounts.list', {})).find(item => item.accountId === account.accountId)?.baseCurrency).toBe('USD')
+    expect((await bridge.request('holdings.list', {})).find(item => item.holdingId === holding.holdingId)).toMatchObject({ priceCurrency: 'USD', trackProfit: true })
+  })
 })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import reorderAccountIds from './reorderAccountIds'
-import type { Account } from '../bridge/types'
+import { planAccountCurrencyUpdate } from './accountCurrencyUpdates'
+import type { Account, Holding } from '../bridge/types'
 
 const account = (accountId: string, order: number, archived = false): Account => ({ accountId, name: accountId, baseCurrency: 'THB', inDefaultBoundary: true, order, archived })
 
@@ -13,5 +14,20 @@ describe('reorderAccountIds', () => {
     const accounts = [account('a', 1), account('b', 2)]
     expect(reorderAccountIds(accounts, 'a', -1)).toEqual(['a', 'b'])
     expect(reorderAccountIds(accounts, 'b', 1)).toEqual(['a', 'b'])
+  })
+})
+
+describe('planAccountCurrencyUpdate', () => {
+  it('updates all owned holding currencies and recalculates only cash profit tracking', () => {
+    const holdings: Holding[] = [
+      { holdingId: 'wise-cash-thb', accountId: 'wise', symbol: 'THB', name: 'Cash', unit: '', priceCurrency: 'THB', assetClass: 'cash', archived: false, trackProfit: false },
+      { holdingId: 'wise-fund', accountId: 'wise', symbol: 'FUND', name: 'Fund', unit: 'unit', priceCurrency: 'THB', assetClass: 'mutual_fund', archived: false, trackProfit: true },
+      { holdingId: 'other-cash-thb', accountId: 'other', symbol: 'THB', name: 'Cash', unit: '', priceCurrency: 'THB', assetClass: 'cash', archived: false, trackProfit: false },
+    ]
+
+    expect(planAccountCurrencyUpdate('wise', holdings, 'USD')).toEqual([
+      { holdingId: 'wise-cash-thb', holding: { priceCurrency: 'USD', trackProfit: true } },
+      { holdingId: 'wise-fund', holding: { priceCurrency: 'USD' } },
+    ])
   })
 })

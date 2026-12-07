@@ -171,6 +171,30 @@ test('KBank with transactions can be archived but not deleted', async ({ page })
   await expect(card(page, 'kbank')).toHaveCount(0)
 })
 
+test('unused accounts can change currency and accounts with transactions show it read-only', async ({ page }) => {
+  await page.locator('[data-add-card]').click()
+  await page.getByRole('button', { name: '+ Add account' }).click()
+  const create = page.getByRole('dialog', { name: 'New account' })
+  await create.getByLabel('Account name').fill('Wise')
+  await create.getByRole('button', { name: 'Add account' }).click()
+  await expect(create).toBeHidden()
+
+  const wise = page.getByRole('region', { name: 'Wise' })
+  await expect(wise).toContainText('THB cash')
+  await wise.locator('.manager-account-name').click()
+  const editWise = page.getByRole('dialog', { name: 'Edit account' })
+  await expect(editWise.getByLabel('Account currency')).toBeEnabled()
+  await editWise.getByLabel('Account currency').selectOption('USD')
+  await editWise.getByRole('button', { name: 'Save account' }).click()
+  await expect(editWise).toBeHidden()
+  await expect(wise).toContainText('USD cash')
+
+  await page.getByRole('region', { name: 'KBank' }).locator('.manager-account-name').click()
+  const editKBank = page.getByRole('dialog', { name: 'Edit account' })
+  await expect(editKBank.getByLabel('Account currency')).toBeDisabled()
+  await expect(editKBank).toContainText("Currency can't change after the account has transactions.")
+})
+
 test('adds a Dime holding by name and uses USD per-unit pricing', async ({ page }) => {
   await page.getByRole('button', { name: 'Profile' }).click()
   await page.getByRole('button', { name: /Accounts & holdings/ }).click()

@@ -6,6 +6,7 @@ import Icon from '../ui/Icon'
 import AccountForm from './AccountForm'
 import HoldingForm, { assetClassLabel } from './HoldingForm'
 import { createAccountWithCash, holdingIdFor, type HoldingInput, type NewAccount } from './accountActions'
+import { planAccountCurrencyUpdate } from './accountCurrencyUpdates'
 import reorderAccountIds from './reorderAccountIds'
 import type { LedgerGroup } from '../ledger/engine'
 import { ConfirmDialog } from '../ui/Sheet'
@@ -53,9 +54,14 @@ export default function AccountsManager({ accounts, holdings, groups, readOnly, 
     finally { setBusy(false) }
   }
   const saveAccount = (input: NewAccount, account?: Account) => run(
-    () => account
-      ? bridge.request('accounts.update', { accountId: account.accountId, account: { name: input.name.trim(), inDefaultBoundary: input.inDefaultBoundary } })
-      : createAccountWithCash(input, accounts),
+    async () => {
+      if (!account) return createAccountWithCash(input, accounts)
+      await bridge.request('accounts.update', { accountId: account.accountId, account: { name: input.name.trim(), baseCurrency: input.baseCurrency, inDefaultBoundary: input.inDefaultBoundary } })
+      if (input.baseCurrency.toUpperCase() !== account.baseCurrency.toUpperCase()) {
+        const updates = planAccountCurrencyUpdate(account.accountId, holdings, input.baseCurrency)
+        for (const update of updates) await bridge.request('holdings.update', update)
+      }
+    },
     'Could not save the account.', account ? 'Account saved.' : `${input.name.trim()} added.`)
   const saveHolding = (input: HoldingInput, holding?: Holding) => run(
     () => holding

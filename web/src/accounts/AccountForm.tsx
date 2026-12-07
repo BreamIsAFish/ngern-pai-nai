@@ -25,13 +25,14 @@ export default function AccountForm({ account, busy, onClose, onSave, onArchive,
     <div className="form-card">
       <label className="field"><span>Name</span><input aria-invalid={submitted && Boolean(error)} aria-label="Account name" autoFocus={!account} placeholder="KBank, Dime, Wallet…" value={name} onChange={event => setName(event.target.value)} /></label>
       {submitted && error && <em className="field-error">{error}</em>}
-      <label className="field"><span>Currency</span><select aria-label="Account currency" disabled={Boolean(account)} value={currency} onChange={event => setCurrency(event.target.value)}><option value="THB">THB ฿</option><option value="USD">USD $</option></select></label>
+      <label className="field"><span>Currency</span><select aria-label="Account currency" disabled={Boolean(account && deleteBlockedCount > 0)} value={currency} onChange={event => setCurrency(event.target.value)}><option value="THB">THB ฿</option><option value="USD">USD $</option></select></label>
     </div>
     <label className="switch-row form-card">
       <span><strong>Count in spending</strong><small>Money leaving this account counts as spending in Summary. Turn off for investment accounts.</small></span>
       <input aria-label="Count in spending" checked={boundary} onChange={event => setBoundary(event.target.checked)} role="switch" type="checkbox" />
     </label>
     {!account && <p className="form-hint">A {currency} cash holding is added to the account.</p>}
+    {account && deleteBlockedCount > 0 && <p className="form-hint">Currency can't change after the account has transactions.</p>}
     {account && onArchive && <button className="ghost-action wide" disabled={busy} onClick={() => onArchive(!account.archived)} type="button">{account.archived ? 'Restore account' : 'Archive account'}</button>}
     {account && deleteBlockedCount > 0 && <p className="form-hint">Has {deleteBlockedCount} transactions — archive it to hide it and keep history</p>}
     {account && deleteBlockedCount === 0 && onDelete && <button className="danger-action wide" disabled={busy} onClick={onDelete} type="button">Delete account</button>}
