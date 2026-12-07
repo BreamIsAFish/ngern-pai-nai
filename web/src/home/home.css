@@ -139,11 +139,12 @@ input[type="checkbox"][role="switch"]:checked::after { transform: translateX(20p
 .confirm-card p { color: var(--muted); font-size: 15px; line-height: 1.45; margin: 8px 0 16px; }
 .confirm-actions { display: flex; gap: 10px; justify-content: flex-end; }
 .form-card, .side-card { background: var(--surface); border: 1px solid var(--edge); border-radius: 20px; margin: 0 0 12px; padding: 12px 14px; }
-.side-card { display: flex; flex-direction: column; gap: 10px; }
-.side-card legend { background: var(--surface); border-radius: 8px; color: var(--muted); font-size: 13px; font-weight: 800; padding: 0 6px; text-transform: uppercase; letter-spacing: .04em; }
+.side-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-top: 16px; }
+.side-card legend { background: var(--surface); border-radius: 8px; color: var(--muted); font-size: 13px; font-weight: 800; margin-left: 4px; padding: 0 6px; text-transform: uppercase; letter-spacing: .04em; }
 .field { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; min-width: 0; }
 .field > span { color: var(--muted); font-size: 13px; font-weight: 700; }
 .field-row, .side-pickers, .amount-grid { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+.field input[type="date"], .field input[type="time"] { -webkit-appearance: none; min-width: 0; width: 100%; }
 .big-amount input { font-size: 26px !important; font-weight: 800; letter-spacing: -.02em; min-height: 56px !important; }
 .side-total { color: var(--muted); font-size: 14px; text-align: right; }
 .move-arrow { color: var(--muted); font-size: 20px; margin: -4px 0 8px; text-align: center; }

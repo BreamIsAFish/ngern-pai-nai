@@ -13,7 +13,7 @@ import { localDateValue } from '../transactions/time'
 import type { ReportError } from '../ui/errorDetails'
 import Sheet, { ConfirmDialog } from '../ui/Sheet'
 import {
-  buildLegs, cashHoldingOf, currencySymbol, defaultPrice, draftFromGroup, draftFx, emptySide, hasErrors, linkToAmount, linkToPrice,
+  buildLegs, cashHoldingOf, currencySymbol, defaultPrice, derivedDraftFx, draftFromGroup, draftFx, emptySide, hasErrors, linkToAmount, linkToPrice,
   newCost, newDraft, num, priceKind, sideThb, validateDraft, type CostDraft, type DraftContext, type EntryMode, type LedgerDraft, type SideDraft,
 } from './ledgerDraft'
 
@@ -64,7 +64,7 @@ export default function LedgerForm({ accounts, holdings, categories, tags, prici
   const holdingOf = (id: string) => holdings.find(holding => holding.holdingId === id)
 
   const update = (change: (current: LedgerDraft) => LedgerDraft) => setDraft(current => change(current))
-  const relink = (next: LedgerDraft) => linkToAmount(next, holdings, pricing)
+  const relink = (next: LedgerDraft) => linkToPrice(linkToAmount(next, holdings, pricing), holdings, pricing)
 
   const setMode = (mode: EntryMode) => update(current => {
     if (mode === current.mode) return current
@@ -72,26 +72,24 @@ export default function LedgerForm({ accounts, holdings, categories, tags, prici
     if (mode === 'remove') return { ...current, mode, from: current.mode === 'add' ? { ...current.to } : current.from, category: '' }
     const from = current.mode === 'add' ? { ...current.to } : current.from
     const other = activeAccounts.find(account => account.accountId !== from.accountId)
-    return relink({ ...current, mode, from, to: emptySide(other?.accountId ?? from.accountId, ctx, current.localDate) })
+    return relink({ ...current, mode, from, to: emptySide(other?.accountId ?? from.accountId, ctx, current.localDate), toQtyTouched: false, toPriceTouched: false })
   })
 
-  const withHolding = (side: SideDraft, holdingId: string, accountId = side.accountId): SideDraft => {
+  const withHolding = (key: 'from' | 'to', side: SideDraft, holdingId: string, accountId = side.accountId): SideDraft => {
     const kind = priceKind(holdingOf(holdingId))
     const wasUnit = priceKind(holdingOf(side.holdingId)) === 'unit'
     const qty = kind === 'unit' ? (side.qty && !wasUnit ? side.qty : side.qty || '1') : wasUnit ? '' : side.qty
-    return { accountId, holdingId, qty, price: defaultPrice(holdingId, draft.localDate, holdings, pricing) }
+    return { accountId, holdingId, qty, price: key === 'to' && draft.toPriceTouched ? side.price : defaultPrice(holdingId, draft.localDate, holdings, pricing) }
   }
-  const setSide = (key: 'from' | 'to', change: (side: SideDraft) => SideDraft, link: 'amount' | 'price' | 'none' = 'amount') => update(current => {
-    const next = { ...current, [key]: change(current[key]) }
+  const setSide = (key: 'from' | 'to', change: (side: SideDraft) => SideDraft, link: 'amount' | 'none' = 'amount', markToQtyTouched = false, markToPriceTouched = false) => update(current => {
+    const next = { ...current, [key]: change(current[key]), ...(markToQtyTouched ? { toQtyTouched: true } : {}), ...(markToPriceTouched ? { toPriceTouched: true } : {}) }
     if (current.mode !== 'move') return next
-    if (link === 'price') return linkToPrice(next, holdings, pricing)
-    if (link === 'amount') return linkToAmount(next, holdings, pricing)
-    return next
+    return link === 'amount' ? relink(next) : linkToPrice(next, holdings, pricing)
   })
-  const chooseAccount = (key: 'from' | 'to', accountId: string) => setSide(key, side => withHolding(side, cashHoldingOf(accountId, holdings)?.holdingId ?? '', accountId))
+  const chooseAccount = (key: 'from' | 'to', accountId: string) => setSide(key, side => withHolding(key, side, cashHoldingOf(accountId, holdings)?.holdingId ?? '', accountId))
   const chooseHolding = (key: 'from' | 'to', holdingId: string) => {
     if (holdingId === '__new__') { setNewHoldingFor(key); return }
-    setSide(key, side => withHolding(side, holdingId))
+    setSide(key, side => withHolding(key, side, holdingId))
   }
   const setCost = (key: string, change: Partial<CostDraft>) => update(current => ({ ...current, costs: current.costs.map(cost => cost.key === key ? { ...cost, ...change } : cost) }))
   const payerDefault = () => (draft.mode === 'add' ? draft.to : draft.from).holdingId
@@ -104,9 +102,11 @@ export default function LedgerForm({ accounts, holdings, categories, tags, prici
     if (hasErrors(errors)) return
     setSaving(true)
     try {
-      const legs = buildLegs(draft, holdings, pricing) as unknown as Record<string, unknown>[]
+      const built = buildLegs(draft, holdings, pricing)
+      const legs = built.legs as unknown as Record<string, unknown>[]
       if (group) await bridge.request('transactions.updateGroup', { groupId: group.groupId, legs })
       else await bridge.request('transactions.createGroup', { legs })
+      if (built.fxPrice) await bridge.request('prices.append', { prices: [built.fxPrice] })
       await onSaved(group ? 'Transaction updated.' : 'Transaction saved.', draft.localDate.slice(0, 7))
     } catch (caught) { onError(caught, 'Could not save the transaction.') }
     finally { setSaving(false) }
@@ -152,11 +152,10 @@ export default function LedgerForm({ accounts, holdings, categories, tags, prici
       </div>
       {kind === 'unit'
         ? <div className="amount-grid">
-          <label className="field"><span>Quantity{holding?.unit ? ` (${holding.unit})` : ''}</span><input aria-invalid={Boolean(qtyError)} aria-label={`${title} quantity`} inputMode="decimal" onBlur={touch(`${key}Qty`)} placeholder="1" value={side.qty} onChange={event => setSide(key, current => ({ ...current, qty: event.target.value }), key === 'to' ? 'price' : 'amount')} /></label>
-          <label className="field"><span>Price per unit ({currencySymbol(currency).trim()})</span><input aria-invalid={Boolean(priceError)} aria-label={`${title} price per unit`} inputMode="decimal" onBlur={touch(`${key}Price`)} placeholder="0.00" value={side.price} onChange={event => setSide(key, current => ({ ...current, price: event.target.value }))} /></label>
+          <label className="field"><span>Quantity{holding?.unit ? ` (${holding.unit})` : ''}</span><input aria-invalid={Boolean(qtyError)} aria-label={`${title} quantity`} inputMode="decimal" onBlur={touch(`${key}Qty`)} placeholder="1" value={side.qty} onChange={event => setSide(key, current => ({ ...current, qty: event.target.value }), key === 'to' ? 'none' : 'amount', key === 'to')} /></label>
+          <label className="field"><span>Price per unit ({currencySymbol(currency).trim()})</span><input aria-invalid={Boolean(priceError)} aria-label={`${title} price per unit`} inputMode="decimal" onBlur={touch(`${key}Price`)} placeholder="0.00" value={side.price} onChange={event => setSide(key, current => ({ ...current, price: event.target.value }), key === 'to' ? 'none' : 'amount', false, key === 'to')} /></label>
         </div>
-        : <label className="field big-amount"><span>Amount ({currencySymbol(currency).trim()})</span><input aria-invalid={Boolean(qtyError)} aria-label={`${title} amount`} inputMode="decimal" onBlur={touch(`${key}Qty`)} placeholder="0.00" value={side.qty} onChange={event => setSide(key, current => ({ ...current, qty: event.target.value }), key === 'to' ? 'price' : 'amount')} /></label>}
-      {kind === 'rate' && <label className="field"><span>Rate (฿ per {currencySymbol(currency).trim()})</span><input aria-invalid={Boolean(priceError)} aria-label={`${title} rate`} inputMode="decimal" onBlur={touch(`${key}Price`)} placeholder="34.00" value={side.price} onChange={event => setSide(key, current => ({ ...current, price: event.target.value }))} /></label>}
+        : <label className="field big-amount"><span>Amount ({currencySymbol(currency).trim()})</span><input aria-invalid={Boolean(qtyError)} aria-label={`${title} amount`} inputMode="decimal" onBlur={touch(`${key}Qty`)} placeholder="0.00" value={side.qty} onChange={event => setSide(key, current => ({ ...current, qty: event.target.value }), key === 'to' ? 'none' : 'amount', key === 'to')} /></label>}
       {qtyError && <em className="field-error">{qtyError}</em>}
       {priceError && <em className="field-error">{priceError}</em>}
       {kind !== 'none' && value > 0 && <p className="side-total">{kind === 'unit' ? `${money(num(side.qty) * num(side.price), currency)} · ` : ''}{thb(value)}</p>}
@@ -167,14 +166,17 @@ export default function LedgerForm({ accounts, holdings, categories, tags, prici
     if (draft.mode !== 'move') return null
     const from = holdingOf(draft.from.holdingId), to = holdingOf(draft.to.holdingId)
     if (!from || !to) return null
-    const fromQty = num(draft.from.qty), toQty = num(draft.to.qty)
-    if (!(fromQty > 0 && toQty > 0)) return null
-    const label = (holding: Holding) => holding.assetClass === 'cash' ? holding.priceCurrency.toUpperCase() : holding.name
     if (from.holdingId === to.holdingId) return null
-    if (priceKind(to) === 'unit') return `1 ${label(to)} = ${money(fromQty / toQty, from.assetClass === 'cash' ? from.priceCurrency : 'THB')}`
-    if (priceKind(from) === 'unit') return `1 ${label(from)} = ${money(toQty / fromQty, to.priceCurrency)}`
-    if (label(from) === label(to)) return null
-    return fromQty >= toQty ? `1 ${label(to)} = ${(fromQty / toQty).toFixed(2)} ${label(from)}` : `1 ${label(from)} = ${(toQty / fromQty).toFixed(2)} ${label(to)}`
+    const fromCurrency = from.priceCurrency.toUpperCase(), toCurrency = to.priceCurrency.toUpperCase()
+    if (fromCurrency !== toCurrency) {
+      const rate = derivedDraftFx(draft, holdings)
+      const foreignCurrency = fromCurrency === 'THB' ? toCurrency : fromCurrency
+      if (!rate) return null
+      if (priceKind(to) === 'unit' && toCurrency === 'USD' && num(draft.to.price) > 0) return `1 ${to.name} = ${money(num(draft.to.price) * rate, 'THB')}`
+      return `1 ${foreignCurrency} = ${money(rate, 'THB')}`
+    }
+    if (priceKind(to) === 'unit' && num(draft.to.price) > 0) return `1 ${to.name} = ${money(num(draft.to.price), toCurrency)}`
+    return null
   })()
   const selectedTags = parseTags(draft.tag)
 

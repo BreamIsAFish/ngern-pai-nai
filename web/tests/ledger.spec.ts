@@ -60,24 +60,22 @@ test('an Add with the Adjustment category does not count as income', async ({ pa
   await expect(card(page, 'kbank')).toContainText('+฿500 this month')
 })
 
-test('a Move from KBank to Dime fills the dollars from the rate and saves both sides', async ({ page }) => {
+test('a Move from KBank to Dime keeps the entered dollars and derives the rate', async ({ page }) => {
   await selectCard(page, 'KBank')
   const form = await openAdd(page)
   await form.getByRole('tab', { name: 'Move', exact: true }).click()
-  await form.getByLabel('From amount').fill('3420')
+  await form.getByLabel('From amount').fill('10000')
   await form.getByLabel('To account').selectOption('dime')
-  await expect(form.getByLabel('To rate')).toHaveValue('34.2')
-  await expect(form.getByLabel('To amount')).toHaveValue('100')
-  await expect(form.locator('.rate-line')).toHaveText('1 USD = 34.20 THB')
-  await form.getByLabel('To amount').fill('95')
-  await expect(form.getByLabel('To rate')).toHaveValue('36')
-  await form.getByLabel('To amount').fill('100')
+  await expect(form.getByLabel('To amount')).toHaveValue('292.4')
+  await form.getByLabel('To amount').fill('295.51')
+  await expect(form.locator('.rate-line')).toHaveText('1 USD = ฿33.84')
+  await expect(form.getByLabel('To amount')).toHaveValue('295.51')
   await save(form)
   await expect(form).toBeHidden()
   await expect(page.locator('.activity-row').filter({ hasText: 'KBank → Dime' }).first()).toContainText('Moved out')
   await selectCard(page, 'Dime')
   const row = page.locator('.activity-row').filter({ hasText: 'KBank → Dime' }).first()
-  await expect(row).toContainText('$100')
+  await expect(row).toContainText('$295.51')
 })
 
 test('a buy with an additional cost saves the cost with the group and can be edited and deleted', async ({ page }) => {
