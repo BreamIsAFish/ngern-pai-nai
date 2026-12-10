@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Holding, Price } from '../bridge/types'
 import type { Transaction } from '../transactions/model'
-import { cardFigures, classify, describeGroup, groupLegs, positions, profit, quoteAt, summarize, toLegs, valueAt, valueSeries, type Pricing } from './engine'
+import { cardFigures, classify, describeGroup, groupLegs, positions, profit, quoteAt, quantitiesAt, summarize, toLegs, valueAt, valueSeries, type Pricing } from './engine'
 import { sampleGroups, sampleHoldings, samplePrices, type LegInput } from './sampleData'
 
 /** Saves groups the way the native gateway does: type per direction, amount = qty × unitPrice. */
@@ -71,6 +71,33 @@ describe('prices and cards', () => {
     const overdrawn = pricing([[{ ...sampleGroups[3][0], qty: 500 }]])
     near(valueAt('kbank', '2026-11-30', overdrawn), -500)
     near(valueAt('all', '2026-11-30', overdrawn), -500)
+  })
+  it('does not let a marked purchase cost change cash, shares, account value, or basis', () => {
+    const purchase: LegInput[] = [
+      { ...sampleGroups[10][0], date: '2026-12-05', qty: 450.5, unitPrice: 1 },
+      { ...sampleGroups[10][1], date: '2026-12-05', qty: 2.5, unitPrice: 180 },
+      { ...sampleGroups[10][2], date: '2026-12-05', qty: 0.5, unitPrice: 1 },
+    ]
+    const withoutCost: LegInput[] = purchase.slice(0, 2)
+    const withCost = pricing([purchase], [{ date: '2026-12-01', holdingId: 'fx-usdthb', price: 35, priceCurrency: 'THB', source: 'manual' }])
+    const noCost = pricing([withoutCost], [{ date: '2026-12-01', holdingId: 'fx-usdthb', price: 35, priceCurrency: 'THB', source: 'manual' }])
+    expect(quantitiesAt('2026-12-05', withCost.legs)).toMatchObject({ 'dime-cash-usd': -450.5, 'dime-nvda': 2.5 })
+    expect(positions('dime', '2026-12-05', withCost).find(item => item.holding.holdingId === 'dime-nvda')?.qty).toBe(2.5)
+    near(valueAt('dime', '2026-12-05', withCost), valueAt('dime', '2026-12-05', noCost))
+    expect(cardFigures('dime', '2026-12', '2026-12-06', withCost)).toEqual(cardFigures('dime', '2026-12', '2026-12-06', noCost))
+    expect(positions('dime', '2026-12-05', withCost).map(item => [item.holding.holdingId, item.costThb]))
+      .toEqual(positions('dime', '2026-12-05', noCost).map(item => [item.holding.holdingId, item.costThb]))
+    const result = classify(groupLegs(withCost.legs).find(group => group.date === '2026-12-05')!, new Set(['dime']), withCost)
+    near(result.costs[0].amount, 17.5)
+    near(summarize([groupLegs(withCost.legs).find(group => group.date === '2026-12-05')!], new Set(['dime']), withCost).expense.Fees, 17.5)
+  })
+  it('keeps inferred legacy fee legs in balance calculations', () => {
+    const legacy: LegInput[] = [
+      { ...sampleGroups[3][0], date: '2026-12-05', qty: 10 },
+      { ...sampleGroups[3][0], date: '2026-12-05', qty: 2, category: 'Fees', destination: null },
+    ]
+    const p = pricing([legacy], [], [sampleHoldings[0]])
+    expect(quantitiesAt('2026-12-05', p.legs)['kbank-cash-thb']).toBe(-12)
   })
   it('caps the current month at today and handles a month with no earlier history', () => {
     const thb = sampleHoldings[0]
@@ -153,8 +180,8 @@ describe('profit', () => {
       { ...sampleGroups[10][0], date: '2026-12-02', direction: 'ADD', qty: 60, unitPrice: 1, priceCurrency: 'USD' },
     ]
     const p = pricing([...sampleGroups, sell])
-    // 0.25 NVDA cost ฿1,750 and sold for $60 × ฿34.20 = ฿2,052. The $0.30 tax bought at ฿35 and spent at ฿34.20 adds an FX loss.
-    near(profit('dime', '2026-12-01', '2026-12-06', p).realized, 60 * 34.2 - 1750 - 0.3 * 0.8)
+    // 0.25 NVDA cost ฿1,750 and sold for $60 × ฿34.20 = ฿2,052. The marked tax is informational and does not alter cash basis.
+    near(profit('dime', '2026-12-01', '2026-12-06', p).realized, 60 * 34.2 - 1750)
     const nvda = positions('dime', '2026-12-02', p).find(item => item.holding.holdingId === 'dime-nvda')!
     near(nvda.qty, 0.25)
     near(nvda.costThb, 1750)

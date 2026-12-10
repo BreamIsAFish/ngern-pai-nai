@@ -153,18 +153,18 @@ describe('new entries', () => {
     expect(built.fxPrice?.price).toBe(33.84)
   })
 
-  it('saves a buy with an additional cost as three legs', () => {
+  it('saves Beam’s buy and cost on the To holding as three legs', () => {
     const draft: LedgerDraft = {
       ...base(), mode: 'move',
-      from: { accountId: 'dime', holdingId: 'dime-cash-usd', qty: '100', price: '1' },
-      to: { accountId: 'dime', holdingId: 'dime-nvda', qty: '0.5', price: '200' },
-      costs: [{ ...newCost('dime-cash-usd'), amount: '0.15', label: 'Commission' }],
+      from: { accountId: 'dime', holdingId: 'dime-cash-usd', qty: '450.50', price: '1' },
+      to: { accountId: 'dime', holdingId: 'dime-nvda', qty: '2.5', price: '180' },
+      costs: [{ ...newCost('dime-cash-usd'), amount: '0.50', label: 'Commission' }],
     }
     const legs = buildLegs(draft, sampleHoldings, pricing).legs
     expect(legs.map(leg => [leg.direction, leg.holdingId, leg.qty, leg.unitPrice, leg.priceCurrency, leg.category, leg.destination])).toEqual([
-      ['REMOVE', 'dime-cash-usd', 100, 1, 'USD', null, null],
-      ['ADD', 'dime-nvda', 0.5, 200, 'USD', null, null],
-      ['REMOVE', 'dime-cash-usd', 0.15, 1, 'USD', 'Fees', 'cost:Commission'],
+      ['REMOVE', 'dime-cash-usd', 450.5, 1, 'USD', null, null],
+      ['ADD', 'dime-nvda', 2.5, 180, 'USD', null, null],
+      ['REMOVE', 'dime-nvda', 0.5, 1, 'USD', 'Fees', 'cost:Commission'],
     ])
   })
 

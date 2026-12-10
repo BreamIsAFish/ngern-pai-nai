@@ -254,10 +254,8 @@ export function buildLegs(draft: LedgerDraft, holdings: Holding[], _pricing: Pri
     const costSide = draft.mode === 'remove' ? draft.from : draft.to
     const sideHolding = byId(holdings, costSide.holdingId)!
     const currency = sideHolding.priceCurrency.toUpperCase()
-    const holding = holdings.find(item => item.accountId === sideHolding.accountId && item.assetClass === 'cash' && item.priceCurrency.toUpperCase() === currency)
-      ?? sideHolding
     return {
-      ...shared, direction: 'REMOVE' as const, accountId: holding.accountId ?? '', holdingId: holding.holdingId, qty: num(cost.amount),
+      ...shared, direction: 'REMOVE' as const, accountId: sideHolding.accountId ?? '', holdingId: sideHolding.holdingId, qty: num(cost.amount),
       unitPrice: 1, priceCurrency: currency,
       category: cost.category || 'Fees', evidenceUrl: null, destination: costMarker(cost.label.trim()),
     }
