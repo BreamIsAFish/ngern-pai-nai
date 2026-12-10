@@ -140,8 +140,8 @@ export default function LedgerForm({ accounts, holdings, categories, tags, prici
     const priceError = show(`${key}Price`) ? errors[`${key}Price`] : undefined
     const value = sideThb(side, holdings, fx)
     const accountHoldings = holdings.filter(item => item.accountId === side.accountId && (!item.archived || item.holdingId === side.holdingId))
-    return <fieldset className="side-card" aria-label={title}>
-      <legend>{title}</legend>
+    return <section className="side-card" role="group" aria-label={title}>
+      <h3 className="side-title">{title}</h3>
       <div className="side-pickers">
         <label className="field"><span>Account</span><select aria-label={`${title} account`} value={side.accountId} onChange={event => chooseAccount(key, event.target.value)}>{activeAccounts.map(account => <option key={account.accountId} value={account.accountId}>{account.name}</option>)}</select></label>
         <label className="field"><span>Holding</span><select aria-label={`${title} holding`} value={side.holdingId} onChange={event => chooseHolding(key, event.target.value)}>
@@ -159,7 +159,7 @@ export default function LedgerForm({ accounts, holdings, categories, tags, prici
       {qtyError && <em className="field-error">{qtyError}</em>}
       {priceError && <em className="field-error">{priceError}</em>}
       {kind !== 'none' && value > 0 && <p className="side-total">{kind === 'unit' ? `${money(num(side.qty) * num(side.price), currency)} · ` : ''}{thb(value)}</p>}
-    </fieldset>
+    </section>
   }
 
   const rateLine = (() => {

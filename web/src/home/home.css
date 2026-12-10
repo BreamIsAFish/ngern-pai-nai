@@ -139,8 +139,8 @@ input[type="checkbox"][role="switch"]:checked::after { transform: translateX(20p
 .confirm-card p { color: var(--muted); font-size: 15px; line-height: 1.45; margin: 8px 0 16px; }
 .confirm-actions { display: flex; gap: 10px; justify-content: flex-end; }
 .form-card, .side-card { background: var(--surface); border: 1px solid var(--edge); border-radius: 20px; margin: 0 0 12px; padding: 12px 14px; }
-.side-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-top: 16px; }
-.side-card legend { background: var(--surface); border-radius: 8px; color: var(--muted); font-size: 13px; font-weight: 800; margin-left: 4px; padding: 0 6px; text-transform: uppercase; letter-spacing: .04em; }
+.side-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.side-title { color: var(--muted); font-size: 13px; font-weight: 800; letter-spacing: .04em; margin: 0; text-transform: uppercase; }
 .field { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; min-width: 0; }
 .field > span { color: var(--muted); font-size: 13px; font-weight: 700; }
 .field-row, .side-pickers, .amount-grid { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
