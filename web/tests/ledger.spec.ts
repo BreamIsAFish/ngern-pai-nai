@@ -136,6 +136,43 @@ test('a Home account card opens its edit form and returns without changing selec
   await expect(card(page, 'dime')).toHaveAttribute('aria-pressed', 'true')
 })
 
+test('the Home account editor can add, edit, and delete a holding', async ({ page }) => {
+  await selectCard(page, 'Dime')
+  await page.getByRole('button', { name: 'Edit Dime' }).click()
+
+  const accountForm = page.getByRole('dialog', { name: 'Edit account' })
+  const holdings = accountForm.getByRole('region', { name: 'Holdings' })
+  await expect(holdings).toContainText('NVDA')
+  await expect(holdings).toContainText('USD cash')
+  await accountForm.getByLabel('Account name').fill('Dime draft')
+  await holdings.getByRole('button', { name: '+ Add holding' }).click()
+
+  const holdingForm = page.getByRole('dialog', { name: 'New holding' })
+  await holdingForm.getByLabel('Name').fill('REGRESSION-TEST')
+  await holdingForm.getByRole('button', { name: 'Save holding' }).click()
+  await expect(holdingForm).toBeHidden()
+  await expect(holdings).toContainText('REGRESSION-TEST')
+
+  await holdings.getByRole('button', { name: /REGRESSION-TEST/ }).click()
+  const editHolding = page.getByRole('dialog', { name: 'Edit holding' })
+  await editHolding.getByLabel('Unit').fill('shares')
+  await editHolding.getByRole('button', { name: 'Save holding' }).click()
+  await expect(editHolding).toBeHidden()
+  await expect(holdings.getByRole('button', { name: /REGRESSION-TEST/ })).toContainText('shares')
+
+  await holdings.getByRole('button', { name: /REGRESSION-TEST/ }).click()
+  await page.getByRole('dialog', { name: 'Edit holding' }).getByRole('button', { name: 'Delete holding' }).click()
+  await page.getByRole('alertdialog', { name: "Delete REGRESSION-TEST? This can't be undone." }).getByRole('button', { name: 'Delete' }).click()
+  await expect(holdings).not.toContainText('REGRESSION-TEST')
+  await expect(page.getByRole('dialog', { name: 'Edit holding' })).toBeHidden()
+  await expect(accountForm).toBeVisible()
+  await expect(accountForm.getByLabel('Account name')).toHaveValue('Dime draft')
+
+  await accountForm.locator('.sheet-close').click()
+  await expect(page.locator('.account-carousel')).toBeVisible()
+  await expect(card(page, 'dime')).toHaveAttribute('aria-pressed', 'true')
+})
+
 test('accounts without transactions can add and delete holdings and accounts', async ({ page }) => {
   await page.locator('[data-add-card]').click()
   await page.getByRole('button', { name: '+ Add account' }).click()

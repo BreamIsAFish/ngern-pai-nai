@@ -9,6 +9,7 @@ interface Props {
   accountId?: string
   busy?: boolean
   level?: 1 | 2
+  lockAccount?: boolean
   onClose(): void
   onSave(input: HoldingInput): void
   onArchive?(archived: boolean): void
@@ -18,8 +19,8 @@ interface Props {
 }
 
 /** Add or edit a holding's name, unit, and profit tracking. */
-export default function HoldingForm({ accounts, holding, accountId, busy, level = 1, onClose, onSave, onArchive, deleteBlockedCount = 0, transactionLegCount = 0, onDelete }: Props) {
-  const active = accounts.filter(account => !account.archived || account.accountId === holding?.accountId)
+export default function HoldingForm({ accounts, holding, accountId, busy, level = 1, lockAccount = false, onClose, onSave, onArchive, deleteBlockedCount = 0, transactionLegCount = 0, onDelete }: Props) {
+  const active = accounts.filter(account => !account.archived || account.accountId === holding?.accountId || account.accountId === accountId)
   const [account, setAccount] = useState(holding?.accountId ?? accountId ?? active[0]?.accountId ?? '')
   const [name, setName] = useState(holding?.name ?? '')
   const [unit, setUnit] = useState(holding?.unit ?? '')
@@ -45,7 +46,7 @@ export default function HoldingForm({ accounts, holding, accountId, busy, level 
   }
   return <Sheet level={level} title={holding ? 'Edit holding' : 'New holding'} onClose={onClose} footer={<button className="primary-action wide" disabled={busy} onClick={save} type="button">{busy ? 'Saving…' : 'Save holding'}</button>}>
     <div className="form-card">
-      {!holding && <label className="field"><span>Account</span><select aria-invalid={submitted && Boolean(errors.account)} aria-label="Holding account" value={account} onChange={event => { const nextAccount = event.target.value; setAccount(nextAccount); if (!currencyChosen) setCurrency(accounts.find(item => item.accountId === nextAccount)?.baseCurrency ?? 'THB') }}>{active.map(item => <option key={item.accountId} value={item.accountId}>{item.name}</option>)}</select></label>}
+      {!holding && !lockAccount && <label className="field"><span>Account</span><select aria-invalid={submitted && Boolean(errors.account)} aria-label="Holding account" value={account} onChange={event => { const nextAccount = event.target.value; setAccount(nextAccount); if (!currencyChosen) setCurrency(accounts.find(item => item.accountId === nextAccount)?.baseCurrency ?? 'THB') }}>{active.map(item => <option key={item.accountId} value={item.accountId}>{item.name}</option>)}</select></label>}
       {submitted && errors.account && <em className="field-error">{errors.account}</em>}
       <label className="field"><span>Name</span><input aria-invalid={submitted && Boolean(errors.name)} aria-label="Name" placeholder="Enter a name" value={name} onChange={event => setName(event.target.value)} /></label>
       {submitted && errors.name && <em className="field-error">{errors.name}</em>}

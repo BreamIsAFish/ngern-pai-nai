@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import type { Account } from '../bridge/types'
-import Sheet from '../ui/Sheet'
-import type { NewAccount } from './accountActions'
+import type { Account, Holding } from '../bridge/types'
+import Sheet, { ConfirmDialog } from '../ui/Sheet'
+import type { HoldingInput, NewAccount } from './accountActions'
+import HoldingForm from './HoldingForm'
 
 interface Props {
   account?: Account
@@ -11,14 +12,26 @@ interface Props {
   onArchive?(archived: boolean): void
   deleteBlockedCount?: number
   onDelete?(): void
+  holdings?: Holding[]
+  accounts?: Account[]
+  holdingBusy?: boolean
+  holdingTrackOverride?: Record<string, boolean>
+  holdingLegCount?(holding: Holding): number
+  onSaveHolding?(input: HoldingInput, holding: Holding | undefined, afterSuccess: () => void): void
+  onArchiveHolding?(holding: Holding, archived: boolean, afterSuccess: () => void): void
+  onToggleHoldingTrack?(holding: Holding, trackProfit: boolean): void
+  onDeleteHolding?(holding: Holding, afterSuccess: () => void): void
 }
 
 /** Add or edit an account. */
-export default function AccountForm({ account, busy, onClose, onSave, onArchive, deleteBlockedCount = 0, onDelete }: Props) {
+export default function AccountForm({ account, busy, onClose, onSave, onArchive, deleteBlockedCount = 0, onDelete, holdings = [], accounts = [], holdingBusy, holdingTrackOverride = {}, holdingLegCount = () => 0, onSaveHolding, onArchiveHolding, onToggleHoldingTrack, onDeleteHolding }: Props) {
   const [name, setName] = useState(account?.name ?? '')
   const [currency, setCurrency] = useState(account?.baseCurrency ?? 'THB')
   const [boundary, setBoundary] = useState(account?.inDefaultBoundary ?? true)
   const [submitted, setSubmitted] = useState(false)
+  const [holdingEditor, setHoldingEditor] = useState<Holding | null | undefined>(undefined)
+  const [deleteHolding, setDeleteHolding] = useState<Holding>()
+  const accountHoldings = holdings.filter(item => item.accountId === account?.accountId).sort((a, b) => Number(a.archived) - Number(b.archived))
   const error = name.trim() ? '' : 'Enter a name'
   const save = () => { setSubmitted(true); if (!error) onSave({ name, baseCurrency: currency, inDefaultBoundary: boundary }) }
   return <Sheet title={account ? 'Edit account' : 'New account'} onClose={onClose} footer={<button className="primary-action wide" disabled={busy} onClick={save} type="button">{busy ? 'Saving…' : account ? 'Save account' : 'Add account'}</button>}>
@@ -35,5 +48,20 @@ export default function AccountForm({ account, busy, onClose, onSave, onArchive,
     {account && onArchive && <button className="ghost-action wide" disabled={busy} onClick={() => onArchive(!account.archived)} type="button">{account.archived ? 'Restore account' : 'Archive account'}</button>}
     {account && deleteBlockedCount > 0 && <p className="form-hint">Has {deleteBlockedCount} transactions — archive it to hide it and keep history</p>}
     {account && deleteBlockedCount === 0 && onDelete && <button className="danger-action wide" disabled={busy} onClick={onDelete} type="button">Delete account</button>}
+    {account && <section aria-label="Holdings" className="manager-card account-holdings">
+      <h3>Holdings</h3>
+      <ul className="manager-holdings">
+        {accountHoldings.map(holding => <li className={holding.archived ? 'archived' : ''} key={holding.holdingId}>
+          <button className="manager-holding" onClick={() => setHoldingEditor(holding)} type="button">
+            <strong>{holding.name}</strong>
+            <small>{[holding.unit || null, holding.priceCurrency, holding.archived ? 'archived' : null].filter(Boolean).join(' · ')}</small>
+          </button>
+          <label className="mini-switch"><span>Profit</span><input aria-label={`Track profit for ${holding.name}`} checked={holdingTrackOverride[holding.holdingId] ?? holding.trackProfit} disabled={holdingBusy} onChange={event => onToggleHoldingTrack?.(holding, event.target.checked)} role="switch" type="checkbox" /></label>
+        </li>)}
+      </ul>
+      {!account.archived && <button className="text-action" disabled={holdingBusy} onClick={() => setHoldingEditor(null)} type="button">+ Add holding</button>}
+    </section>}
+    {account && holdingEditor !== undefined && <HoldingForm accounts={accounts} accountId={account.accountId} busy={holdingBusy} deleteBlockedCount={holdingEditor ? holdingLegCount(holdingEditor) : 0} transactionLegCount={holdingEditor ? holdingLegCount(holdingEditor) : 0} holding={holdingEditor ?? undefined} level={2} lockAccount onClose={() => setHoldingEditor(undefined)} onDelete={holdingEditor ? () => setDeleteHolding(holdingEditor) : undefined} onSave={input => onSaveHolding?.(input, holdingEditor ?? undefined, () => setHoldingEditor(undefined))} onArchive={holdingEditor ? archived => onArchiveHolding?.(holdingEditor, archived, () => setHoldingEditor(undefined)) : undefined} />}
+    {deleteHolding && <ConfirmDialog busy={holdingBusy} danger confirmLabel="Delete" message="This removes the holding." title={`Delete ${deleteHolding.name}? This can't be undone.`} onCancel={() => setDeleteHolding(undefined)} onConfirm={() => onDeleteHolding?.(deleteHolding, () => { setDeleteHolding(undefined); setHoldingEditor(undefined) })} />}
   </Sheet>
 }

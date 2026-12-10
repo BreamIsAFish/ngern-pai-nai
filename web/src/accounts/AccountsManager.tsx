@@ -5,11 +5,12 @@ import type { ReportError } from '../ui/errorDetails'
 import Icon from '../ui/Icon'
 import AccountForm from './AccountForm'
 import HoldingForm from './HoldingForm'
-import { createAccount, holdingIdFor, type HoldingInput, type NewAccount } from './accountActions'
+import { createAccount, type NewAccount } from './accountActions'
 import { planAccountCurrencyUpdate } from './accountCurrencyUpdates'
 import reorderAccountIds from './reorderAccountIds'
 import type { LedgerGroup } from '../ledger/engine'
 import { ConfirmDialog } from '../ui/Sheet'
+import useHoldingActions from './useHoldingActions'
 
 interface Props {
   accounts: Account[]
@@ -35,7 +36,7 @@ export default function AccountsManager({ accounts, holdings, groups, readOnly, 
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>()
   const [busy, setBusy] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
-  const [trackOverride, setTrackOverride] = useState<Record<string, boolean>>({})
+  const holdingActions = useHoldingActions({ holdings, onChanged, onError, onNotice })
   const [optimisticOrder, setOptimisticOrder] = useState<string[]>()
   const reorderTimer = useRef<number | undefined>(undefined)
   const pendingOrder = useRef<string[] | undefined>(undefined)
@@ -67,11 +68,6 @@ export default function AccountsManager({ accounts, holdings, groups, readOnly, 
       }
     },
     'Could not save the account.', account ? 'Account saved.' : `${input.name.trim()} added.`)
-  const saveHolding = (input: HoldingInput, holding?: Holding) => run(
-    () => holding
-      ? bridge.request('holdings.update', { holdingId: holding.holdingId, holding: input })
-      : bridge.request('holdings.create', { holding: { ...input, holdingId: holdingIdFor(input, holdings) } }),
-    'Could not save the holding.', holding ? 'Holding saved.' : `${input.name} added.`)
   const move = async (account: Account, delta: -1 | 1) => {
     const current = optimisticOrder
       ? optimisticOrder.map(id => accounts.find(item => item.accountId === id)).filter((item): item is Account => Boolean(item)).map((item, index) => ({ ...item, order: index + 1 }))
@@ -91,19 +87,14 @@ export default function AccountsManager({ accounts, holdings, groups, readOnly, 
   }
 
   useEffect(() => () => { if (reorderTimer.current) window.clearTimeout(reorderTimer.current) }, [])
-  const toggleTrack = async (holding: Holding, trackProfit: boolean) => {
-    // Show the switch change at once; the saved value replaces it after the reload.
-    setTrackOverride(current => ({ ...current, [holding.holdingId]: trackProfit }))
-    await run(() => bridge.request('holdings.update', { holdingId: holding.holdingId, holding: { trackProfit } }), 'Could not update the holding.', 'Holding updated.')
-    setTrackOverride(current => { const next = { ...current }; delete next[holding.holdingId]; return next })
-  }
   const remove = () => {
     if (!deleteTarget) return
     const target = deleteTarget
-    const work = target.kind === 'account'
-      ? () => bridge.request('accounts.delete', { accountId: target.id })
-      : () => bridge.request('holdings.delete', { holdingId: target.id })
-    void run(work, `Could not delete the ${target.kind}.`, `${target.kind === 'account' ? 'Account' : 'Holding'} deleted.`).then(() => setDeleteTarget(undefined))
+    if (target.kind === 'account') void run(() => bridge.request('accounts.delete', { accountId: target.id }), 'Could not delete the account.', 'Account deleted.').then(() => setDeleteTarget(undefined))
+    else {
+      const holding = holdings.find(item => item.holdingId === target.id)
+      if (holding) void holdingActions.remove(holding, () => { setDeleteTarget(undefined); setEditing(undefined) })
+    }
   }
   const closeAccountForm = () => initialEditAccountId ? onBack() : setEditing(undefined)
 
@@ -134,15 +125,15 @@ export default function AccountsManager({ accounts, holdings, groups, readOnly, 
               <strong>{holding.name}</strong>
               <small>{[holding.unit || null, holding.priceCurrency, holding.archived ? 'archived' : null].filter(Boolean).join(' · ')}</small>
             </button>
-            <label className="mini-switch"><span>Profit</span><input aria-label={`Track profit for ${holding.name}`} checked={trackOverride[holding.holdingId] ?? holding.trackProfit} disabled={readOnly} onChange={event => void toggleTrack(holding, event.target.checked)} role="switch" type="checkbox" /></label>
+            <label className="mini-switch"><span>Profit</span><input aria-label={`Track profit for ${holding.name}`} checked={holdingActions.trackOverride[holding.holdingId] ?? holding.trackProfit} disabled={readOnly || holdingActions.busy} onChange={event => void holdingActions.toggleTrack(holding, event.target.checked, () => setEditing(undefined))} role="switch" type="checkbox" /></label>
           </li>)}
         </ul>
         {!account.archived && <button className="text-action" disabled={readOnly} onClick={() => setEditing({ kind: 'holding', accountId: account.accountId })} type="button">+ Add holding</button>}
       </section>
     })}
     {archivedCount > 0 && <button className="text-action" onClick={() => setShowArchived(!showArchived)} type="button">{showArchived ? 'Hide archived' : `Show archived (${archivedCount})`}</button>}
-    {editing?.kind === 'account' && <AccountForm account={editing.account} busy={busy} deleteBlockedCount={editing.account ? accountLegCount(editing.account) : 0} onClose={closeAccountForm} onDelete={editing.account ? () => setDeleteTarget({ kind: 'account', id: editing.account!.accountId, name: editing.account!.name }) : undefined} onSave={input => void saveAccount(input, editing.account)} onArchive={editing.account ? archived => void run(() => bridge.request('accounts.update', { accountId: editing.account!.accountId, account: { archived } }), 'Could not update the account.', archived ? 'Account archived.' : 'Account restored.') : undefined} />}
-    {editing?.kind === 'holding' && <HoldingForm accounts={accounts} accountId={editing.accountId} busy={busy} deleteBlockedCount={editing.holding ? holdingLegCount(editing.holding) : 0} transactionLegCount={editing.holding ? holdingLegCount(editing.holding) : 0} holding={editing.holding} onClose={() => setEditing(undefined)} onDelete={editing.holding ? () => setDeleteTarget({ kind: 'holding', id: editing.holding!.holdingId, name: editing.holding!.name }) : undefined} onSave={input => void saveHolding(input, editing.holding)} onArchive={editing.holding ? archived => void run(() => bridge.request('holdings.update', { holdingId: editing.holding!.holdingId, holding: { archived } }), 'Could not update the holding.', archived ? 'Holding archived.' : 'Holding restored.') : undefined} />}
-    {deleteTarget && <ConfirmDialog busy={busy} danger confirmLabel="Delete" message={deleteTarget.kind === 'account' ? 'This removes the account and its holdings.' : 'This removes the holding.'} title={`Delete ${deleteTarget.name}? This can't be undone.`} onCancel={() => setDeleteTarget(undefined)} onConfirm={remove} />}
+    {editing?.kind === 'account' && <AccountForm account={editing.account} accounts={accounts} holdings={holdings} busy={busy} holdingBusy={holdingActions.busy} holdingTrackOverride={holdingActions.trackOverride} holdingLegCount={holdingLegCount} onSaveHolding={(input, holding, after) => void holdingActions.save(input, holding, after)} onArchiveHolding={(holding, archived, after) => void holdingActions.archive(holding, archived, after)} onDeleteHolding={(holding, after) => void holdingActions.remove(holding, after)} onToggleHoldingTrack={(holding, enabled) => void holdingActions.toggleTrack(holding, enabled)} deleteBlockedCount={editing.account ? accountLegCount(editing.account) : 0} onClose={closeAccountForm} onDelete={editing.account ? () => setDeleteTarget({ kind: 'account', id: editing.account!.accountId, name: editing.account!.name }) : undefined} onSave={input => void saveAccount(input, editing.account)} onArchive={editing.account ? archived => void run(() => bridge.request('accounts.update', { accountId: editing.account!.accountId, account: { archived } }), 'Could not update the account.', archived ? 'Account archived.' : 'Account restored.') : undefined} />}
+    {editing?.kind === 'holding' && <HoldingForm accounts={accounts} accountId={editing.accountId} busy={holdingActions.busy} deleteBlockedCount={editing.holding ? holdingLegCount(editing.holding) : 0} transactionLegCount={editing.holding ? holdingLegCount(editing.holding) : 0} holding={editing.holding} onClose={() => setEditing(undefined)} onDelete={editing.holding ? () => setDeleteTarget({ kind: 'holding', id: editing.holding!.holdingId, name: editing.holding!.name }) : undefined} onSave={input => void holdingActions.save(input, editing.holding, () => setEditing(undefined))} onArchive={editing.holding ? archived => void holdingActions.archive(editing.holding!, archived, () => setEditing(undefined)) : undefined} />}
+    {deleteTarget && <ConfirmDialog busy={busy || holdingActions.busy} danger confirmLabel="Delete" message={deleteTarget.kind === 'account' ? 'This removes the account and its holdings.' : 'This removes the holding.'} title={`Delete ${deleteTarget.name}? This can't be undone.`} onCancel={() => setDeleteTarget(undefined)} onConfirm={remove} />}
   </main>
 }

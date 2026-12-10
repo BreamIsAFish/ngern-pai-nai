@@ -170,6 +170,8 @@ input[type="checkbox"][role="switch"]:checked::after { transform: translateX(20p
 .page-header { align-items: center; display: grid; gap: 8px; grid-template-columns: 44px 1fr 44px; margin-bottom: 14px; min-height: 52px; }
 .page-header h1 { font-size: 19px; text-align: center; }
 .manager-card { background: var(--surface); border: 1px solid var(--edge); border-radius: 22px; margin: 14px 0; padding: 12px 14px; }
+.account-holdings { margin: 18px 0 0; }
+.account-holdings h3 { font-size: 16px; margin: 2px 0 8px; }
 .manager-card.archived, li.archived { opacity: .6; }
 .manager-account { align-items: center; display: flex; gap: 8px; justify-content: space-between; }
 .manager-account-name, .manager-holding { background: transparent; border: 0; color: var(--text); display: flex; flex: 1; flex-direction: column; min-width: 0; padding: 6px 0; text-align: left; }
