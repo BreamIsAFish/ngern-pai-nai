@@ -17,7 +17,7 @@ test('imports gallery receipts immediately and opens one for editing', async ({ 
 
   await results.getByRole('button', { name: 'แก้ไข' }).first().click()
   const form = page.getByRole('dialog', { name: 'Edit transaction' })
-  await expect(form.getByLabel('Remove from amount')).toHaveValue('245')
+  await expect(form.getByLabel('Remove from quantity')).toHaveValue('245')
   await expect(form.getByPlaceholder('ชื่อร้าน')).toHaveValue('ร้านตัวอย่าง')
   await expect(form.getByPlaceholder('เลขที่รายการ')).toHaveValue('TX-receipt-1')
   await form.getByRole('button', { name: 'Save', exact: true }).click()
@@ -49,7 +49,7 @@ test('saves and displays multiple tags on an entry', async ({ page }) => {
   await page.getByRole('button', { name: 'Add entry' }).click()
 
   const form = page.getByRole('dialog', { name: 'Add transaction' })
-  await form.getByLabel('Remove from amount').fill('25')
+  await form.getByLabel('Remove from quantity').fill('25')
   await form.getByRole('button', { name: 'Food', exact: true }).click()
   await form.getByRole('button', { name: '#Trip' }).click()
   await form.getByRole('button', { name: '#Weekend' }).click()

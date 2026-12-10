@@ -68,6 +68,44 @@ void main() {
     ]);
   });
 
+  test('updates the holding row found by ID after a delete and later create', () async {
+    final transport = _SheetTransport([]);
+    for (final title in ['Accounts', 'Holdings', 'Prices', 'Categories', 'Tags']) {
+      transport.tabs[title] = [];
+    }
+    final gateway = SheetsGateway(auth: _Auth(transport), store: _Store());
+    await gateway.listInitialTables();
+    for (final entry in [
+      ('remove-me', 'OLD', 'Old holding'),
+      ('nvda', 'NVDA', 'NVDA'),
+      ('usd-cash', 'USD', 'USD cash'),
+    ]) {
+      await gateway.createHolding({
+        'holdingId': entry.$1,
+        'accountId': 'dime',
+        'symbol': entry.$2,
+        'name': entry.$3,
+        'unit': entry.$1 == 'nvda' ? 'share' : '',
+        'priceCurrency': 'USD',
+        'assetClass': entry.$1 == 'nvda' ? 'us_stock' : 'cash',
+        'archived': false,
+        'trackProfit': true,
+      });
+    }
+
+    await gateway.deleteHolding('remove-me');
+    await gateway.updateHolding('nvda', {'unit': 'shares'});
+
+    expect(transport.tabs['Holdings']!.map((row) => row[0]), [
+      'nvda',
+      'usd-cash',
+    ]);
+    expect(transport.tabs['Holdings']!.first[3], 'NVDA');
+    expect(transport.tabs['Holdings']!.first[4], 'shares');
+    expect(transport.tabs['Holdings']!.last[3], 'USD cash');
+    expect(transport.tabs['Holdings']!.last[4], '');
+  });
+
   for (final source in ['manual', 'receipt_ai']) {
     for (final move in [false, true]) {
       test(
@@ -269,7 +307,13 @@ class _SheetTransport {
       if (request.method == 'GET') {
         readCalls++;
         response = {
-          'values': range.endsWith('A1:N1')
+          'values': range.endsWith('A1:I1')
+              ? [SheetsGateway.holdingHeaders]
+              : range.endsWith('A2:I')
+              ? tabs[title]!
+              : range.endsWith('A:I')
+              ? [SheetsGateway.holdingHeaders, ...tabs[title]!]
+              : range.endsWith('A1:N1')
               ? [SheetsGateway.legacyTransactionHeaders]
               : range.endsWith('O1:V1')
               ? [SheetsGateway.transactionHeaders.skip(14).toList()]
@@ -287,6 +331,10 @@ class _SheetTransport {
               : SheetsGateway.legacyTransactionHeaders,
         ]);
         mutations.add('header $title');
+      } else if (RegExp(r'!A\d+:I\d+').hasMatch(range)) {
+        final rowNumber = int.parse(RegExp(r'!A(\d+)').firstMatch(range)!.group(1)!);
+        tabs[title]![rowNumber - 2] = List<Object?>.from(body['values'][0]);
+        mutations.add('update $title $rowNumber');
       } else {
         final rowNumber =
             int.tryParse(

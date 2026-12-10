@@ -3,13 +3,6 @@ import type { Account, Holding } from '../bridge/types'
 import Sheet from '../ui/Sheet'
 import { defaultTrackProfit, type HoldingInput } from './accountActions'
 
-const assetClasses = [
-  ['cash', 'Cash'], ['us_stock', 'US stock'], ['th_stock', 'Thai stock'], ['us_fund', 'US fund'], ['th_fund', 'Thai fund'],
-  ['th_bond', 'Bond'], ['gold', 'Gold'], ['crypto', 'Crypto'], ['other', 'Other'],
-] as const
-
-export const assetClassLabel = (value: string) => assetClasses.find(([key]) => key === value)?.[1] ?? value
-
 interface Props {
   accounts: Account[]
   holding?: Holding

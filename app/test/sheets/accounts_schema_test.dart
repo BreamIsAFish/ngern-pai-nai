@@ -10,27 +10,16 @@ import 'package:ngern_pai_nai/sheets/sheets_gateway.dart';
 import 'package:ngern_pai_nai/storage/spreadsheet_store.dart';
 
 void main() {
-  test('repairs empty v4 account tabs with headers and seed rows', () async {
+  test('repairs empty v4 account tabs with headers and no default rows', () async {
     final transport = _SchemaTransport();
     final gateway = SheetsGateway(auth: _Auth(transport), store: _Store());
 
     await gateway.bootstrap();
 
     expect(transport.tabs['Accounts']!.first, SheetsGateway.accountHeaders);
-    expect(transport.tabs['Accounts']!.skip(1).map((row) => row.first), [
-      'kbank',
-      'truemoney',
-      'paotang',
-      'cash',
-    ]);
+    expect(transport.tabs['Accounts'], [SheetsGateway.accountHeaders]);
     expect(transport.tabs['Holdings']!.first, SheetsGateway.holdingHeaders);
-    expect(transport.tabs['Holdings']!.skip(1).map((row) => row.first), [
-      'kbank-cash-thb',
-      'truemoney-cash-thb',
-      'paotang-cash-thb',
-      'cash-cash-thb',
-      'fx-usdthb',
-    ]);
+    expect(transport.tabs['Holdings'], [SheetsGateway.holdingHeaders]);
     expect(transport.tabs['Prices']!.first, SheetsGateway.priceHeaders);
   });
 

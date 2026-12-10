@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { toLegs, groupLegs, type Pricing } from '../ledger/engine'
 import { sampleAccounts, sampleHoldings, samplePrices } from '../ledger/sampleData'
-import { buildLegs, derivedDraftFx, draftFromGroup, isValidAmountInput, linkToAmount, newCost, newDraft, priceKind, validateDraft, type DraftContext, type LedgerDraft } from './ledgerDraft'
+import { buildLegs, defaultPrice, derivedDraftFx, draftFromGroup, isValidAmountInput, linkFromAmount, linkToAmount, linkToPrice, newCost, newDraft, priceKind, validateDraft, type DraftContext, type LedgerDraft } from './ledgerDraft'
 import type { Transaction } from '../transactions/model'
 
 const pricing: Pricing = { legs: [], prices: samplePrices, holdings: sampleHoldings }
@@ -27,11 +27,55 @@ describe('new entries', () => {
     expect(validateDraft(draft, sampleHoldings, new Date('2026-12-05T11:00:00')).fromQty).toBeTruthy()
   })
 
-  it('starts as a Remove from the selected account with empty amounts', () => {
+  it('starts as a Remove from the selected account with unit defaults', () => {
     const draft = base()
     expect(draft.mode).toBe('remove')
-    expect(draft.from).toEqual({ accountId: 'kbank', holdingId: 'kbank-cash-thb', qty: '', price: '1' })
-    expect(validateDraft(draft, sampleHoldings, new Date('2026-12-05T11:00:00')).fromQty).toBeTruthy()
+    expect(draft.from).toEqual({ accountId: 'kbank', holdingId: 'kbank-cash-thb', qty: '1', price: '1' })
+    expect(validateDraft(draft, sampleHoldings, new Date('2026-12-05T11:00:00'))).toEqual({})
+  })
+
+  it('shows quantity and unit price for legacy cash and suggests its unit price as one', () => {
+    expect(priceKind(sampleHoldings.find(item => item.holdingId === 'kbank-cash-thb'))).toBe('unit')
+    expect(base().from.price).toBe('1')
+  })
+
+  it('leaves an account with no holdings ready for a new holding', () => {
+    const emptyContext = { ...ctx, holdings: [] }
+    expect(newDraft(emptyContext).from).toEqual({ accountId: 'kbank', holdingId: '', qty: '', price: '' })
+  })
+
+  it('suggests saved prices first, then one only when a cash or account currency matches', () => {
+    const unpricedUsd = { ...sampleHoldings[4], holdingId: 'unpriced-usd', accountId: 'kbank', priceCurrency: 'USD', assetClass: 'other' }
+    const unpricedThb = { ...unpricedUsd, holdingId: 'unpriced-thb', priceCurrency: 'THB' }
+    const savedUsd = { ...unpricedUsd, holdingId: 'saved-usd' }
+    const withSavedPrice = { ...pricing, prices: [...pricing.prices, { date: '2026-12-05', holdingId: 'saved-usd', price: 12, priceCurrency: 'USD', source: 'manual' as const }] }
+    expect(defaultPrice(unpricedUsd.holdingId, '2026-12-05', [unpricedUsd], pricing, accounts)).toBe('')
+    expect(defaultPrice(unpricedThb.holdingId, '2026-12-05', [unpricedThb], pricing, accounts)).toBe('1')
+    expect(defaultPrice(savedUsd.holdingId, '2026-12-05', [savedUsd], withSavedPrice, accounts)).toBe('12')
+    expect(defaultPrice('dime-cash-usd', '2026-12-05', sampleHoldings, pricing, accounts)).toBe('1')
+  })
+
+  it('suggests a saved target quote before deriving price from source value and target quantity', () => {
+    const target = { ...sampleHoldings[4], holdingId: 'target-no-quote', accountId: 'dime', priceCurrency: 'USD', assetClass: 'other' }
+    const draft: LedgerDraft = {
+      ...base(), mode: 'move', toQtyTouched: true,
+      from: { accountId: 'dime', holdingId: 'dime-cash-usd', qty: '100', price: '1' },
+      to: { accountId: 'dime', holdingId: target.holdingId, qty: '2', price: '' },
+    }
+    expect(linkToPrice(draft, [...sampleHoldings, target], pricing, accounts).to.price).toBe('50')
+    const quoted = { ...pricing, prices: [...pricing.prices, { date: '2026-12-05', holdingId: target.holdingId, price: 77, priceCurrency: 'USD', source: 'manual' as const }] }
+    expect(linkToPrice(draft, [...sampleHoldings, target], quoted, accounts).to.price).toBe('77')
+  })
+
+  it('derives a USD target price from THB using the latest FX quote and preserves touched prices', () => {
+    const target = { ...sampleHoldings[4], holdingId: 'target-no-quote', accountId: 'kbank', priceCurrency: 'USD', assetClass: 'other' }
+    const draft: LedgerDraft = {
+      ...base(), mode: 'move', toQtyTouched: true,
+      from: { accountId: 'kbank', holdingId: 'kbank-cash-thb', qty: '3420', price: '1' },
+      to: { accountId: 'kbank', holdingId: target.holdingId, qty: '2', price: '' },
+    }
+    expect(linkToPrice(draft, [...sampleHoldings, target], pricing, accounts).to.price).toBe('50')
+    expect(linkToPrice({ ...draft, toPriceTouched: true, to: { ...draft.to, price: '49' } }, [...sampleHoldings, target], pricing, accounts).to.price).toBe('49')
   })
 
   it('saves a Remove with no category as one uncategorised leg', () => {
@@ -50,17 +94,39 @@ describe('new entries', () => {
     const legs = built.legs
     expect(legs.map(leg => [leg.direction, leg.holdingId, leg.qty, leg.unitPrice, leg.priceCurrency])).toEqual([
       ['REMOVE', 'kbank-cash-thb', 10000, 1, 'THB'],
-      ['ADD', 'dime-cash-usd', 295.51, 33.84, 'THB'],
+      ['ADD', 'dime-cash-usd', 295.51, 1, 'USD'],
     ])
     expect(built.fxPrice).toMatchObject({ date: draft.localDate, holdingId: 'fx-usdthb', price: 33.84, priceCurrency: 'THB', source: 'manual' })
+  })
+
+  it('keeps cash unit prices at one when the entered amount derives an exchange rate', () => {
+    const draft: LedgerDraft = {
+      ...base(), mode: 'move', toQtyTouched: true,
+      from: { accountId: 'kbank', holdingId: 'kbank-cash-thb', qty: '10000', price: '1' },
+      to: { accountId: 'dime', holdingId: 'dime-cash-usd', qty: '295.51', price: '1' },
+    }
+    const linked = linkToPrice(draft, sampleHoldings, pricing, accounts)
+    expect(linked.to.price).toBe('1')
+    expect(derivedDraftFx(linked, sampleHoldings)).toBe(33.84)
   })
 
   it('suggests a To amount only before the user edits that amount', () => {
     const draft: LedgerDraft = { ...base(), mode: 'move', from: { ...base().from, qty: '10000' }, to: { accountId: 'dime', holdingId: 'dime-cash-usd', qty: '', price: '1' } }
     const suggested = linkToAmount(draft, sampleHoldings, pricing)
-    expect(suggested.to.qty).toBe('292.4')
+    expect(suggested.to.qty).toBe('292.397661')
     const edited = { ...suggested, to: { ...suggested.to, qty: '295.51' }, toQtyTouched: true }
     expect(linkToAmount(edited, sampleHoldings, pricing).to.qty).toBe('295.51')
+  })
+
+  it('suggests an untouched From quantity when the To amount is entered first', () => {
+    const draft: LedgerDraft = {
+      ...base(), mode: 'move', toQtyTouched: true,
+      from: { accountId: 'kbank', holdingId: 'kbank-cash-thb', qty: '1', price: '1' },
+      to: { accountId: 'dime', holdingId: 'dime-cash-usd', qty: '100', price: '1' },
+    }
+    expect(linkFromAmount(draft, sampleHoldings, pricing).from.qty).toBe('3420')
+    const touched = { ...draft, fromQtyTouched: true, from: { ...draft.from, qty: '3000' } }
+    expect(linkFromAmount(touched, sampleHoldings, pricing).from.qty).toBe('3000')
   })
 
   it('derives the same USD/THB rate when moving USD cash to THB cash', () => {
@@ -71,7 +137,7 @@ describe('new entries', () => {
     }
     const built = buildLegs(draft, sampleHoldings, pricing)
     expect(derivedDraftFx(draft, sampleHoldings)).toBe(33.84)
-    expect(built.legs[0]).toMatchObject({ holdingId: 'dime-cash-usd', unitPrice: 33.84, priceCurrency: 'THB' })
+    expect(built.legs[0]).toMatchObject({ holdingId: 'dime-cash-usd', unitPrice: 1, priceCurrency: 'USD' })
     expect(built.fxPrice?.price).toBe(33.84)
   })
 
@@ -90,15 +156,15 @@ describe('new entries', () => {
   it('saves a buy with an additional cost as three legs', () => {
     const draft: LedgerDraft = {
       ...base(), mode: 'move',
-      from: { accountId: 'dime', holdingId: 'dime-cash-usd', qty: '100', price: '34.2' },
+      from: { accountId: 'dime', holdingId: 'dime-cash-usd', qty: '100', price: '1' },
       to: { accountId: 'dime', holdingId: 'dime-nvda', qty: '0.5', price: '200' },
       costs: [{ ...newCost('dime-cash-usd'), amount: '0.15', label: 'Commission' }],
     }
     const legs = buildLegs(draft, sampleHoldings, pricing).legs
     expect(legs.map(leg => [leg.direction, leg.holdingId, leg.qty, leg.unitPrice, leg.priceCurrency, leg.category, leg.destination])).toEqual([
-      ['REMOVE', 'dime-cash-usd', 100, 34.2, 'THB', null, null],
+      ['REMOVE', 'dime-cash-usd', 100, 1, 'USD', null, null],
       ['ADD', 'dime-nvda', 0.5, 200, 'USD', null, null],
-      ['REMOVE', 'dime-cash-usd', 0.15, 34.2, 'THB', 'Fees', 'cost:Commission'],
+      ['REMOVE', 'dime-cash-usd', 0.15, 1, 'USD', 'Fees', 'cost:Commission'],
     ])
   })
 
@@ -114,7 +180,7 @@ describe('editing', () => {
   it('turns a saved group back into the same legs', () => {
     const draft: LedgerDraft = {
       ...base(), mode: 'move', note: 'Buy NVDA', category: '',
-      from: { accountId: 'dime', holdingId: 'dime-cash-usd', qty: '100', price: '34.2' },
+      from: { accountId: 'dime', holdingId: 'dime-cash-usd', qty: '100', price: '1' },
       to: { accountId: 'dime', holdingId: 'dime-nvda', qty: '0.5', price: '200' },
       costs: [{ ...newCost('dime-cash-usd'), amount: '0.15', label: 'Commission' }],
     }

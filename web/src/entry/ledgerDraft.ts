@@ -19,6 +19,7 @@ export interface LedgerDraft {
   category: string
   evidenceUrl: string
   costs: CostDraft[]
+  fromQtyTouched: boolean
   toQtyTouched: boolean
   toPriceTouched: boolean
   /** Receipt fields carried through an edit. */
@@ -28,15 +29,12 @@ export interface LedgerDraft {
 export type PriceKind = 'none' | 'unit'
 
 const byId = (holdings: Holding[], id: string) => holdings.find(holding => holding.holdingId === id)
-export const isThbCash = (holding?: Holding) => holding?.assetClass === 'cash' && holding.priceCurrency.toUpperCase() === 'THB'
-/** Cash has a fixed unit price of one in its own currency. */
-export const priceKind = (holding?: Holding): PriceKind => !holding || holding.assetClass === 'cash' ? 'none' : 'unit'
+export const priceKind = (holding?: Holding): PriceKind => holding ? 'unit' : 'none'
 
 export const currencySymbol = (currency: string) => currency.toUpperCase() === 'USD' ? '$' : currency.toUpperCase() === 'THB' ? '฿' : `${currency.toUpperCase()} `
 
-export const cashHoldingOf = (accountId: string, holdings: Holding[]) =>
-  holdings.find(holding => holding.accountId === accountId && !holding.archived && holding.assetClass === 'cash')
-  ?? holdings.find(holding => holding.accountId === accountId && !holding.archived)
+export const firstHoldingOf = (accountId: string, holdings: Holding[]) =>
+  holdings.find(holding => holding.accountId === accountId && !holding.archived)
 
 export const num = (value: string) => {
   const parsed = Number(value.replace(/,/g, ''))
@@ -83,12 +81,16 @@ export function unitThb(side: SideDraft, holdings: Holding[], fx: number): numbe
 export const sideThb = (side: SideDraft, holdings: Holding[], fx: number) => num(side.qty) * unitThb(side, holdings, fx)
 
 /** Starting price for a holding: the saved rate or latest price on or before the date. */
-export function defaultPrice(holdingId: string, date: string, holdings: Holding[], pricing: Pricing): string {
+export function defaultPrice(holdingId: string, date: string, holdings: Holding[], pricing: Pricing, accounts: Account[] = []): string {
   const holding = byId(holdings, holdingId)
-  const kind = priceKind(holding)
-  if (kind === 'none') return '1'
-  const quote = quoteAt(holdingId, date, pricing)
-  return quote ? trim(quote.price, 6) : ''
+  const savedPrice = pricing.prices.filter(price => price.holdingId === holdingId && price.date <= date)
+    .sort((a, b) => b.date.localeCompare(a.date))[0]
+  if (savedPrice) return trim(savedPrice.price, 6)
+  const quote = holding?.assetClass === 'cash' ? undefined : quoteAt(holdingId, date, pricing)
+  if (quote) return trim(quote.price, 6)
+  if (holding?.assetClass === 'cash') return '1'
+  const account = accounts.find(item => item.accountId === holding?.accountId)
+  return account && account.baseCurrency.toUpperCase() === holding?.priceCurrency.toUpperCase() ? '1' : ''
 }
 
 /** Suggests a To amount while it remains untouched. */
@@ -101,18 +103,36 @@ export function linkToAmount(draft: LedgerDraft, holdings: Holding[], pricing: P
   return { ...draft, to: { ...draft.to, qty: trim(value / unit, priceKind(byId(holdings, draft.to.holdingId)) === 'unit' ? 6 : 2) } }
 }
 
+/** Suggests an untouched From quantity when the user has entered the To side first. */
+export function linkFromAmount(draft: LedgerDraft, holdings: Holding[], pricing: Pricing): LedgerDraft {
+  if (draft.mode !== 'move' || draft.fromQtyTouched || !draft.toQtyTouched) return draft
+  const fx = fxRate(draft.localDate, pricing) ?? 35
+  const value = sideThb(draft.to, holdings, fx)
+  const unit = unitThb(draft.from, holdings, fx)
+  if (!(value > 0) || !(unit > 0)) return draft
+  return { ...draft, from: { ...draft.from, qty: trim(value / unit, priceKind(byId(holdings, draft.from.holdingId)) === 'unit' ? 6 : 2) } }
+}
+
 /** Suggests a To unit price while it remains untouched. */
-export function linkToPrice(draft: LedgerDraft, holdings: Holding[], pricing: Pricing): LedgerDraft {
+export function linkToPrice(draft: LedgerDraft, holdings: Holding[], pricing: Pricing, accounts: Account[] = []): LedgerDraft {
   if (draft.mode !== 'move' || draft.toPriceTouched) return draft
   const holding = byId(holdings, draft.to.holdingId)
   if (priceKind(holding) !== 'unit') return draft
-  const saved = defaultPrice(draft.to.holdingId, draft.localDate, holdings, pricing)
-  if (saved) return { ...draft, to: { ...draft.to, price: saved } }
-  if (!draft.toQtyTouched || !(num(draft.to.qty) > 0)) return { ...draft, to: { ...draft.to, price: '' } }
+  const quote = pricing.prices.filter(price => price.holdingId === draft.to.holdingId && price.date <= draft.localDate)
+    .sort((a, b) => b.date.localeCompare(a.date))[0]
+  if (quote) return { ...draft, to: { ...draft.to, price: trim(quote.price, 6) } }
+  if (holding?.assetClass === 'cash') return { ...draft, to: { ...draft.to, price: '1' } }
+  if (!(draft.toQtyTouched && num(draft.to.qty) > 0)) {
+    const account = accounts.find(item => item.accountId === holding?.accountId)
+    const fallback = account?.baseCurrency.toUpperCase() === holding?.priceCurrency.toUpperCase() ? '1' : ''
+    return { ...draft, to: { ...draft.to, price: fallback } }
+  }
   const fx = fxRate(draft.localDate, pricing) ?? 35
   const valueThb = sideThb(draft.from, holdings, fx)
   const targetValue = holding?.priceCurrency.toUpperCase() === 'USD' ? valueThb / fx : valueThb
-  return targetValue > 0 ? { ...draft, to: { ...draft.to, price: trim(targetValue / num(draft.to.qty), 6) } } : draft
+  if (targetValue > 0) return { ...draft, to: { ...draft.to, price: trim(targetValue / num(draft.to.qty), 6) } }
+  const account = accounts.find(item => item.accountId === holding?.accountId)
+  return { ...draft, to: { ...draft.to, price: account?.baseCurrency.toUpperCase() === holding?.priceCurrency.toUpperCase() ? '1' : '' } }
 }
 
 export interface DraftContext { accounts: Account[]; holdings: Holding[]; pricing: Pricing; selectedAccount: string; now?: Date }
@@ -120,9 +140,9 @@ export interface DraftContext { accounts: Account[]; holdings: Holding[]; pricin
 const newKey = () => Math.random().toString(36).slice(2, 9)
 
 export function emptySide(accountId: string, ctx: DraftContext, date: string): SideDraft {
-  const holding = cashHoldingOf(accountId, ctx.holdings)
+  const holding = firstHoldingOf(accountId, ctx.holdings)
   const holdingId = holding?.holdingId ?? ''
-  return { accountId, holdingId, qty: priceKind(holding) === 'unit' ? '1' : '', price: holdingId ? defaultPrice(holdingId, date, ctx.holdings, ctx.pricing) : '' }
+  return { accountId, holdingId, qty: priceKind(holding) === 'unit' ? '1' : '', price: holdingId ? defaultPrice(holdingId, date, ctx.holdings, ctx.pricing, ctx.accounts) : '' }
 }
 
 /** A blank entry: From = the selected account (or the first boundary account), To = another account. */
@@ -136,14 +156,16 @@ export function newDraft(ctx: DraftContext): LedgerDraft {
     mode: 'remove',
     from: emptySide(first?.accountId ?? '', ctx, localDate),
     to: emptySide((first ?? other)?.accountId ?? '', ctx, localDate),
-    localDate, localTime: localTimeValue(now), note: '', tag: null, category: '', evidenceUrl: '', costs: [], toQtyTouched: false, toPriceTouched: false,
+    localDate, localTime: localTimeValue(now), note: '', tag: null, category: '', evidenceUrl: '', costs: [], fromQtyTouched: false, toQtyTouched: false, toPriceTouched: false,
     carry: { destination: null, transactionNumber: null, source: 'manual', dateInferred: false },
   }
 }
 
 function sideFromLeg(leg: LedgerLeg, ctx: DraftContext): SideDraft {
-  const kind = priceKind(byId(ctx.holdings, leg.holdingId))
-  const price = kind === 'none' ? '1' : trim(leg.unitPrice)
+  const holding = byId(ctx.holdings, leg.holdingId)
+  const price = holding?.assetClass === 'cash' && holding.priceCurrency.toUpperCase() !== leg.priceCurrency.toUpperCase()
+    ? '1'
+    : trim(leg.unitPrice)
   return { accountId: leg.accountId, holdingId: leg.holdingId, qty: trim(leg.qty), price }
 }
 
@@ -160,6 +182,7 @@ export function draftFromGroup(group: LedgerGroup, ctx: DraftContext): LedgerDra
     mode,
     from: remove ? sideFromLeg(remove, ctx) : blank.from,
     to: add ? sideFromLeg(add, ctx) : blank.to,
+    fromQtyTouched: Boolean(remove),
     toQtyTouched: Boolean(add), toPriceTouched: Boolean(add && priceKind(byId(ctx.holdings, add.holdingId)) === 'unit'),
     localDate: first.date,
     localTime: first.time.slice(0, 5),
@@ -194,7 +217,6 @@ export function validateDraft(draft: LedgerDraft, holdings: Holding[], now = new
   const costErrors: Record<string, string> = {}
   for (const cost of draft.costs) {
     if (!isValidAmountInput(cost.amount) || !(num(cost.amount) > 0)) costErrors[cost.key] = 'Enter an amount above 0'
-    else if (!byId(holdings, cost.holdingId)) costErrors[cost.key] = 'Choose who pays'
   }
   if (Object.keys(costErrors).length) errors.costs = costErrors
   return errors
@@ -202,21 +224,20 @@ export function validateDraft(draft: LedgerDraft, holdings: Holding[], now = new
 
 export const hasErrors = (errors: DraftErrors) => Object.keys(errors).some(key => key !== 'costs') || Object.keys(errors.costs ?? {}).length > 0
 
-/** Saved shape of one side: foreign cash keeps its rate in THB; assets keep their own price currency. */
-function sideLeg(side: SideDraft, direction: 'ADD' | 'REMOVE', holdings: Holding[], fx: number) {
+/** Saved shape of one side, with the unit price in the holding's currency. */
+function sideLeg(side: SideDraft, direction: 'ADD' | 'REMOVE', holdings: Holding[]) {
   const holding = byId(holdings, side.holdingId)!
-  const kind = priceKind(holding)
   return {
     direction, accountId: holding.accountId ?? side.accountId, holdingId: holding.holdingId, qty: num(side.qty),
-    unitPrice: kind === 'none' ? (holding.priceCurrency.toUpperCase() === 'THB' ? 1 : fx) : num(side.price),
-    priceCurrency: kind === 'unit' ? holding.priceCurrency.toUpperCase() : 'THB',
+    unitPrice: num(side.price),
+    priceCurrency: holding.priceCurrency.toUpperCase(),
   }
 }
 
 export interface BuiltDraft { legs: LegInput[]; fxPrice?: Price }
 
 /** Turns a valid draft into ledger legs and an optional derived USD/THB price. */
-export function buildLegs(draft: LedgerDraft, holdings: Holding[], pricing: Pricing): BuiltDraft {
+export function buildLegs(draft: LedgerDraft, holdings: Holding[], _pricing: Pricing): BuiltDraft {
   const instant = new Date(`${draft.localDate}T${draft.localTime || '00:00'}:00`).toISOString()
   const shared = {
     date: instant.slice(0, 10), time: instant.slice(11, 19), note: draft.note.trim(), tag: draft.tag,
@@ -225,19 +246,19 @@ export function buildLegs(draft: LedgerDraft, holdings: Holding[], pricing: Pric
   const category = draft.category || null
   const evidenceUrl = draft.evidenceUrl.trim() || null
   const derivedFx = derivedDraftFx(draft, holdings)
-  const fx = derivedFx ?? draftFx(draft, holdings, pricing)
   const main = [
-    ...(draft.mode !== 'add' ? [sideLeg(draft.from, 'REMOVE', holdings, fx)] : []),
-    ...(draft.mode !== 'remove' ? [sideLeg(draft.to, 'ADD', holdings, fx)] : []),
+    ...(draft.mode !== 'add' ? [sideLeg(draft.from, 'REMOVE', holdings)] : []),
+    ...(draft.mode !== 'remove' ? [sideLeg(draft.to, 'ADD', holdings)] : []),
   ].map(leg => ({ ...shared, ...leg, category, evidenceUrl, destination: draft.carry.destination }))
   const costs = draft.costs.map(cost => {
-    const holding = byId(holdings, cost.holdingId)!
-    const kind = priceKind(holding)
-    const sameSide = sidesInUse(draft).find(side => side.holdingId === cost.holdingId)
-    const unitPrice = kind === 'none' ? (holding.priceCurrency.toUpperCase() === 'THB' ? 1 : fx) : (sameSide ? num(sameSide.price) : num(defaultPrice(holding.holdingId, draft.localDate, holdings, pricing)) || 1)
+    const costSide = draft.mode === 'remove' ? draft.from : draft.to
+    const sideHolding = byId(holdings, costSide.holdingId)!
+    const currency = sideHolding.priceCurrency.toUpperCase()
+    const holding = holdings.find(item => item.accountId === sideHolding.accountId && item.assetClass === 'cash' && item.priceCurrency.toUpperCase() === currency)
+      ?? sideHolding
     return {
       ...shared, direction: 'REMOVE' as const, accountId: holding.accountId ?? '', holdingId: holding.holdingId, qty: num(cost.amount),
-      unitPrice, priceCurrency: kind === 'unit' ? holding.priceCurrency.toUpperCase() : 'THB',
+      unitPrice: 1, priceCurrency: currency,
       category: cost.category || 'Fees', evidenceUrl: null, destination: costMarker(cost.label.trim()),
     }
   })

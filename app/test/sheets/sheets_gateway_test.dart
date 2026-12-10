@@ -7,6 +7,21 @@ void main() {
     expect(SheetsGateway.spreadsheetName, 'NgernPaiNai_data');
   });
 
+  test('refuses clearing unless active name exactly matches configured TEST name', () {
+    expect(() => SheetsGateway.requireTestSpreadsheet('NgernPaiNai_data', 'NgernPaiNai_data'), throwsStateError);
+    expect(() => SheetsGateway.requireTestSpreadsheet('NgernPaiNai_data TEST', 'NgernPaiNai_data'), throwsStateError);
+    expect(() => SheetsGateway.requireTestSpreadsheet('NgernPaiNai_data TEST', 'NgernPaiNai_data TEST'), returnsNormally);
+  });
+
+  test('plans clearing data rows while keeping headers and category and tag tabs', () {
+    expect(SheetsGateway.testDataClearRanges([
+      'Transactions_2026_11', 'Transactions_2026_12', 'Accounts', 'Holdings', 'Prices', 'Categories', 'Tags',
+    ]), [
+      "'Transactions_2026_11'!A2:ZZ", "'Transactions_2026_12'!A2:ZZ",
+      "'Accounts'!A2:ZZ", "'Holdings'!A2:ZZ", "'Prices'!A2:ZZ",
+    ]);
+  });
+
   test('builds the user-facing Google Sheets URL', () {
     expect(
       SheetsGateway.spreadsheetUrl('sheet-123'),

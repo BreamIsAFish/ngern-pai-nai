@@ -1,21 +1,10 @@
 import type { Migration, Workbook } from './types'
 
 const legHeaders = ['group_id', 'direction', 'account_id', 'holding_id', 'qty', 'unit_price', 'price_currency', 'evidence_url']
-const newAccounts = [
-  ['kbank', 'KBank', 'THB', 'TRUE', '1', 'FALSE'],
-  ['truemoney', 'TrueMoney', 'THB', 'TRUE', '2', 'FALSE'],
-  ['paotang', 'Pao Tang', 'THB', 'TRUE', '3', 'FALSE'],
-  ['cash', 'Cash', 'THB', 'TRUE', '4', 'FALSE'],
-]
 const accountsHeader = ['account_id', 'name', 'base_currency', 'in_default_boundary', 'order', 'archived']
 const holdingsHeader = ['holding_id', 'account_id', 'symbol', 'name', 'unit', 'price_currency', 'asset_class', 'archived', 'track_profit']
-const holdings = [
-  ['kbank-cash-thb', 'kbank', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE', 'FALSE'],
-  ['truemoney-cash-thb', 'truemoney', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE', 'FALSE'],
-  ['paotang-cash-thb', 'paotang', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE', 'FALSE'],
-  ['cash-cash-thb', 'cash', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE', 'FALSE'],
-  ['fx-usdthb', '', 'USDTHB', 'USD/THB', '', 'THB', 'fx', 'FALSE', 'FALSE'],
-]
+const legacyAccount = ['kbank', 'KBank', 'THB', 'TRUE', '1', 'FALSE']
+const legacyHolding = ['kbank-cash-thb', 'kbank', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE', 'FALSE']
 const pricesHeader = ['date', 'holding_id', 'price', 'price_currency', 'source']
 const byText = (row: string[], header: string[], key: string) => row[header.indexOf(key)] ?? ''
 const uuid = (seed: string) => {
@@ -31,8 +20,9 @@ export const accountsV1: Migration = {
   to: 4,
   up(wb) {
     const sheets = Object.fromEntries(Object.entries(wb.sheets).map(([key, rows]) => [key, rows.map(row => [...row])]))
-    sheets.Accounts ??= [accountsHeader, ...newAccounts]
-    sheets.Holdings ??= [holdingsHeader, ...holdings]
+    const hasLegacyTransactions = Object.entries(sheets).some(([name, rows]) => name.startsWith('Transactions_') && rows.slice(1).some(row => row.some(Boolean)))
+    sheets.Accounts ??= [accountsHeader, ...(hasLegacyTransactions ? [legacyAccount] : [])]
+    sheets.Holdings ??= [holdingsHeader, ...(hasLegacyTransactions ? [legacyHolding] : [])]
     sheets.Prices ??= [pricesHeader]
     const messages: string[] = []
     for (const [name, rows] of Object.entries(sheets)) {
@@ -60,17 +50,17 @@ export const accountsV1: Migration = {
         }
         if (type === 'transfer' && (note.includes('atm withdrawal') || destination === 'cash')) {
           rows[i] = [...row.slice(0, header.length), ...base]
-          appended.push([uuid(`${id}-cash-transfer`), date, time, 'transfer', 'Transfer', '', amount, byText(row, header, 'note'), byText(row, header, 'destination'), '', 'migration_v4', byText(row, header, 'date_inferred'), byText(row, header, 'created_at'), byText(row, header, 'updated_at'), id, 'ADD', 'cash', 'cash-cash-thb', amount, '1', 'THB', ''])
+          appended.push([uuid(`${id}-cash-transfer`), date, time, 'transfer', 'Transfer', '', amount, byText(row, header, 'note'), byText(row, header, 'destination'), '', 'migration_v4', byText(row, header, 'date_inferred'), byText(row, header, 'created_at'), byText(row, header, 'updated_at'), id, 'ADD', 'kbank', 'kbank-cash-thb', amount, '1', 'THB', ''])
           continue
         }
         if (type === 'transfer' && /(truemoney|ทรูมันนี่)/i.test(`${note} ${destination}`)) {
           rows[i] = [...row.slice(0, header.length), ...base]
-          appended.push([uuid(`${id}-truemoney-transfer`), date, time, 'transfer', 'Transfer', '', amount, byText(row, header, 'note'), byText(row, header, 'destination'), '', 'migration_v4', byText(row, header, 'date_inferred'), byText(row, header, 'created_at'), byText(row, header, 'updated_at'), id, 'ADD', 'truemoney', 'truemoney-cash-thb', amount, '1', 'THB', ''])
+          appended.push([uuid(`${id}-truemoney-transfer`), date, time, 'transfer', 'Transfer', '', amount, byText(row, header, 'note'), byText(row, header, 'destination'), '', 'migration_v4', byText(row, header, 'date_inferred'), byText(row, header, 'created_at'), byText(row, header, 'updated_at'), id, 'ADD', 'kbank', 'kbank-cash-thb', amount, '1', 'THB', ''])
           continue
         }
         if (type === 'transfer' && /(pao\s*tang|เป๋าตัง|g-wallet)/i.test(`${note} ${destination}`)) {
           rows[i] = [...row.slice(0, header.length), ...base]
-          appended.push([uuid(`${id}-paotang-transfer`), date, time, 'transfer', 'Transfer', '', amount, byText(row, header, 'note'), byText(row, header, 'destination'), '', 'migration_v4', byText(row, header, 'date_inferred'), byText(row, header, 'created_at'), byText(row, header, 'updated_at'), id, 'ADD', 'paotang', 'paotang-cash-thb', amount, '1', 'THB', ''])
+          appended.push([uuid(`${id}-paotang-transfer`), date, time, 'transfer', 'Transfer', '', amount, byText(row, header, 'note'), byText(row, header, 'destination'), '', 'migration_v4', byText(row, header, 'date_inferred'), byText(row, header, 'created_at'), byText(row, header, 'updated_at'), id, 'ADD', 'kbank', 'kbank-cash-thb', amount, '1', 'THB', ''])
           continue
         }
         rows[i] = [...row.slice(0, header.length), ...base]

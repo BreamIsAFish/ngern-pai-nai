@@ -13,7 +13,7 @@ interface Props {
   onDelete?(): void
 }
 
-/** Add or edit an account. A new account gets a cash holding in its currency. */
+/** Add or edit an account. */
 export default function AccountForm({ account, busy, onClose, onSave, onArchive, deleteBlockedCount = 0, onDelete }: Props) {
   const [name, setName] = useState(account?.name ?? '')
   const [currency, setCurrency] = useState(account?.baseCurrency ?? 'THB')
@@ -31,7 +31,6 @@ export default function AccountForm({ account, busy, onClose, onSave, onArchive,
       <span><strong>Count in spending</strong><small>Money leaving this account counts as spending in Summary. Turn off for investment accounts.</small></span>
       <input aria-label="Count in spending" checked={boundary} onChange={event => setBoundary(event.target.checked)} role="switch" type="checkbox" />
     </label>
-    {!account && <p className="form-hint">A {currency} cash holding is added to the account.</p>}
     {account && deleteBlockedCount > 0 && <p className="form-hint">Currency can't change after the account has transactions.</p>}
     {account && onArchive && <button className="ghost-action wide" disabled={busy} onClick={() => onArchive(!account.archived)} type="button">{account.archived ? 'Restore account' : 'Archive account'}</button>}
     {account && deleteBlockedCount > 0 && <p className="form-hint">Has {deleteBlockedCount} transactions — archive it to hide it and keep history</p>}

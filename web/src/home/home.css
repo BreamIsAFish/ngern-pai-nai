@@ -13,8 +13,10 @@
 .account-carousel::-webkit-scrollbar { display: none; }
 /* Equal end spacers so the first card and the Manage accounts card can sit exactly in the middle. */
 .account-carousel::before, .account-carousel::after { content: ''; flex: 0 0 calc((100% - 70.5%) / 2 - 12px); }
-.account-card { background: var(--card-bg); border: 1px solid var(--card-bg); border-radius: 26px; color: var(--card-text); display: flex; flex: 0 0 70.5%; flex-direction: column; min-height: 178px; padding: 20px 22px; position: relative; scroll-snap-align: center; scroll-snap-stop: always; text-align: left; }
+.account-card-wrap { flex: 0 0 70.5%; min-height: 178px; position: relative; scroll-snap-align: center; scroll-snap-stop: always; }
+.account-card { background: var(--card-bg); border: 1px solid var(--card-bg); border-radius: 26px; color: var(--card-text); display: flex; flex: 0 0 100%; flex-direction: column; height: 100%; min-height: 178px; padding: 20px 22px; position: relative; text-align: left; width: 100%; }
 .account-card.selected { box-shadow: 0 10px 24px rgb(0 0 0 / .18); }
+.account-card-edit { align-items: center; background: rgb(0 0 0 / .18); border: 1px solid rgb(255 255 255 / .3); border-radius: 50%; color: var(--card-text); display: flex; height: 34px; justify-content: center; padding: 0; position: absolute; right: 13px; bottom: 14px; width: 34px; z-index: 2; }
 .card-name { font-size: 15px; font-weight: 700; }
 .card-value { font-size: clamp(30px, 9vw, 40px); letter-spacing: -.04em; line-height: 1.1; margin-top: 18px; overflow-wrap: anywhere; }
 .card-value.negative { color: var(--card-negative); }
@@ -22,7 +24,7 @@
 .card-change { color: var(--card-muted); font-size: 14px; margin-top: auto; padding-top: 10px; }
 .card-change.positive { color: var(--card-positive); }
 .card-change.negative { color: var(--card-negative); }
-.add-account-card { align-items: center; background: transparent; border: 2px dashed var(--muted); color: var(--text); font-size: 16px; font-weight: 800; justify-content: center; }
+.add-account-card { scroll-snap-align: center; scroll-snap-stop: always; align-items: center; background: transparent; border: 2px dashed var(--muted); color: var(--text); flex-basis: 70.5%; font-size: 16px; font-weight: 800; justify-content: center; }
 .add-account-card small { color: var(--muted); font-size: 12px; font-weight: 500; margin-top: 5px; }
 .account-dots { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; padding: 2px 0 12px; }
 .account-dots button { background: var(--edge); border: 0; border-radius: 99px; height: 8px; padding: 0; width: 8px; }

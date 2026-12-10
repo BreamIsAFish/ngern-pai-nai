@@ -1,22 +1,14 @@
 import type { Account, Holding } from '../bridge/types'
 import bridge from '../bridge/client'
-import { defaultTrackProfit } from './accountCurrencyUpdates'
-
 export { defaultTrackProfit } from './accountCurrencyUpdates'
 
 export interface NewAccount { name: string; baseCurrency: string; inDefaultBoundary: boolean }
 
 
-/** Creates an account and its cash holding in the account's currency. */
-export async function createAccountWithCash(input: NewAccount, accounts: Account[]): Promise<{ account: Account; holding: Holding }> {
+/** Creates an account without adding any holdings. */
+export async function createAccount(input: NewAccount, accounts: Account[]): Promise<Account> {
   const order = accounts.reduce((max, account) => Math.max(max, account.order), 0) + 1
-  const account = await bridge.request('accounts.create', { account: { name: input.name.trim(), baseCurrency: input.baseCurrency, inDefaultBoundary: input.inDefaultBoundary, order, archived: false } })
-  const currency = input.baseCurrency.toUpperCase()
-  const holding = await bridge.request('holdings.create', { holding: {
-    holdingId: `${account.accountId}-cash-${currency.toLowerCase()}`, accountId: account.accountId, symbol: currency, name: currency === 'THB' ? 'Cash' : `${currency} cash`,
-    unit: '', priceCurrency: currency, assetClass: 'cash', archived: false, trackProfit: defaultTrackProfit('cash', currency),
-  } })
-  return { account, holding }
+  return bridge.request('accounts.create', { account: { name: input.name.trim(), baseCurrency: input.baseCurrency, inDefaultBoundary: input.inDefaultBoundary, order, archived: false } })
 }
 
 export type HoldingInput = Omit<Holding, 'holdingId'>

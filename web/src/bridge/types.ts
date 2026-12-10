@@ -72,6 +72,7 @@ export interface BridgeOperations {
   'sheet.restore': { payload: Record<string, never>; result: AppStatus }
   'sheet.createReplacement': { payload: Record<string, never>; result: AppStatus }
   'sheet.resetTransactions': { payload: Record<string, never>; result: AppStatus }
+  'testData.clear': { payload: Record<string, never>; result: { cleared: boolean } }
   'schema.getInfo': { payload: Record<string, never>; result: { version: number | null; latest: number; locked: boolean; lockedAt?: string; lockToken?: string } }
   'schema.acquireLock': { payload: Record<string, never>; result: { acquired: boolean; lockToken?: string; lockedAt?: string } }
   'schema.releaseLock': { payload: { lockToken: string }; result: { released: boolean } }

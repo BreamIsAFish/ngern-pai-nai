@@ -197,6 +197,7 @@ class BridgeController {
       'sheet.restore' => _restoreSheet(),
       'sheet.createReplacement' => _createReplacementSheet(),
       'sheet.resetTransactions' => _resetTransactions(),
+      'testData.clear' => _clearTestData(),
       'schema.getInfo' => _sheets.schemaInfo(),
       'schema.acquireLock' => _acquireSchemaLock(),
       'schema.releaseLock' => _releaseSchemaLock(request.payload),
@@ -268,6 +269,7 @@ class BridgeController {
       operation.startsWith('holdings.create') ||
       operation.startsWith('holdings.update') ||
       operation.startsWith('holdings.delete') ||
+      operation == 'testData.clear' ||
       operation == 'prices.append' ||
       operation == 'imports.meowjot' ||
       operation == 'receipts.process';
@@ -661,6 +663,11 @@ class BridgeController {
   ) async => {
     'appended': await _sheets.appendPrices(_objectList(payload['prices'])),
   };
+
+  Future<Map<String, dynamic>> _clearTestData() async {
+    await _sheets.clearTestData();
+    return {'cleared': true};
+  }
 
   List<Map<String, dynamic>> _objectList(Object? value) {
     if (value is! List || value.any((item) => item is! Map)) {

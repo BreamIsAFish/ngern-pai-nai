@@ -24,8 +24,10 @@ describe('accounts-v1 migration', () => {
     expect(col(rows[1], 'direction')).toBe('REMOVE')
     expect(col(rows[2], 'direction')).toBe('ADD')
     expect(rows.find(row => row[0] !== 't1' && col(row, 'group_id') === 't1')?.[0]).toMatch(/^[0-9a-f-]{36}$/)
-    expect(rows.find(row => row[0] !== 't2' && col(row, 'group_id') === 't2')?.[16]).toBe('paotang')
-    expect(rows.find(row => row[0] !== 't3' && col(row, 'group_id') === 't3')?.[16]).toBe('cash')
+    expect(rows.find(row => row[0] !== 't2' && col(row, 'group_id') === 't2')?.[16]).toBe('kbank')
+    expect(rows.find(row => row[0] !== 't3' && col(row, 'group_id') === 't3')?.[16]).toBe('kbank')
+    expect(result.sheets.Accounts.slice(1)).toEqual([['kbank', 'KBank', 'THB', 'TRUE', '1', 'FALSE']])
+    expect(result.sheets.Holdings.slice(1)).toEqual([['kbank-cash-thb', 'kbank', 'THB', 'Cash', '', 'THB', 'cash', 'FALSE', 'FALSE']])
     expect(result.migrationReport?.messages.join(' ')).toContain('unmatched transfer t4')
     expect(result.migrationReport?.messages.join(' ')).toContain('gold purchase g1')
   })
@@ -34,7 +36,15 @@ describe('accounts-v1 migration', () => {
     const result = accountsV1.up(workbook)
     const [header, ...rows] = result.sheets.Holdings
     expect(header).toContain('track_profit')
-    expect(rows.map(row => row[header.indexOf('track_profit')])).toEqual(['FALSE', 'FALSE', 'FALSE', 'FALSE', 'FALSE'])
+    expect(rows.map(row => row[header.indexOf('track_profit')])).toEqual(['FALSE'])
+  })
+
+  it('does not create default accounts or holdings for an empty sheet', () => {
+    const empty: Workbook = { sheets: { Transactions_2026_11: [header] } }
+    const result = accountsV1.up(empty)
+    expect(result.sheets.Accounts).toEqual([['account_id', 'name', 'base_currency', 'in_default_boundary', 'order', 'archived']])
+    expect(result.sheets.Holdings).toEqual([['holding_id', 'account_id', 'symbol', 'name', 'unit', 'price_currency', 'asset_class', 'archived', 'track_profit']])
+    expect(accountsV1.down(result)).toEqual(empty)
   })
 
   it('returns exactly to the v3 workbook when rolled back', () => {

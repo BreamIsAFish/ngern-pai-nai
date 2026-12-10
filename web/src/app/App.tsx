@@ -52,6 +52,7 @@ export default function App() {
   const [selected, setSelectedState] = useState(() => localStorage.getItem('selected-account') ?? 'all')
   const [screen, setScreen] = useState<Screen>(initialScreen)
   const [accountsReturnTo, setAccountsReturnTo] = useState<'home' | 'profile'>('profile')
+  const [accountEditId, setAccountEditId] = useState<string>()
   const [entry, setEntry] = useState<Entry | undefined>(visualState?.startsWith('add-') && visualState !== 'add-tag' ? {} : undefined)
   const [busy, setBusy] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -293,6 +294,17 @@ export default function App() {
     finally { setBusy(false) }
   }
 
+  const clearTestData = async () => {
+    setBusy(true); setError(undefined)
+    try {
+      await bridge.request('testData.clear', {})
+      await reloadLedger()
+      await reloadLedgerTables()
+      setNotice('Test data cleared.')
+    } catch (caught) { setError(caught, 'Could not clear test data.') }
+    finally { setBusy(false) }
+  }
+
   if (upgrading) return <div className="schema-upgrading" role="status">Upgrading your sheet…</div>
   if (loading) return <LoadingScreen />
   if (status?.signedIn && status.spreadsheetTrashed) return <SpreadsheetRecoveryPage busy={busy} error={error?.message} onCreateNew={() => void recoverSpreadsheet('sheet.createReplacement')} onRestore={() => void recoverSpreadsheet('sheet.restore')} spreadsheetUrl={status.spreadsheetUrl} />
@@ -311,9 +323,9 @@ export default function App() {
       {readOnly && <div className="schema-readonly-banner" role="alert">This sheet was created with schema v{status.sheetSchemaVersion}. Update the app to make changes.</div>}
       {!readOnly && status.sheetSchemaVersion != null && status.sheetSchemaVersion < 4 && <div className="schema-readonly-banner" role="alert">Sheet upgrade is incomplete. Reopen the app to retry before making changes.</div>}
       {screen === 'home' && <HomePage categories={categories} data={data} loading={syncing} month={month} monthPickerOpenInitially={visualState === 'home-month-picker'} readOnly={readOnly} selected={selected}
-        onAdd={openAdd} onAddAccount={() => { if (!readOnly) { setAccountsReturnTo('home'); setScreen('accounts') } }} onMonthChange={changeMonth} onOpenGroup={openGroup} onOpenProfile={() => setScreen('profile')} onOpenSearch={() => setScreen('search')} onOpenSummary={() => setScreen('summary')} onSavePrices={savePrices} onScanReceipt={scanReceipt} onSelect={setSelected} />}
-      {screen === 'profile' && <SettingsPage aiStatus={aiStatus} busy={busy} status={status} onAdd={openAdd} onDisconnect={() => void disconnect()} onHome={() => setScreen('home')} onImportMeowJot={() => { if (readOnly) return; setMeowJotImportResult(undefined); setScreen('meowjot-import') }} onLoadSampleData={() => void loadSampleData()} onManageAccounts={() => { setAccountsReturnTo('profile'); setScreen('accounts') }} onManageAi={() => void manageAi()} onManageCategories={() => { if (!readOnly) setScreen('categories') }} onManageSheet={() => setScreen('sheet')} onManageTags={() => { if (!readOnly) { setTagManagerAdding(false); setScreen('tags') } }} onRollback={() => { if (!readOnly) void rollbackSchema() }} onScanReceipt={scanReceipt} onSummary={() => setScreen('summary')} />}
-      {screen === 'accounts' && <AccountsManager accounts={data.accounts} holdings={data.holdings} groups={data.groups} readOnly={readOnly} onBack={() => setScreen(accountsReturnTo)} onChanged={reloadLedgerTables} onError={setError} onNotice={setNotice} />}
+        onAdd={openAdd} onAddAccount={() => { if (!readOnly) { setAccountEditId(undefined); setAccountsReturnTo('home'); setScreen('accounts') } }} onEditAccount={id => { if (!readOnly) { setAccountEditId(id); setAccountsReturnTo('home'); setScreen('accounts') } }} onMonthChange={changeMonth} onOpenGroup={openGroup} onOpenProfile={() => setScreen('profile')} onOpenSearch={() => setScreen('search')} onOpenSummary={() => setScreen('summary')} onSavePrices={savePrices} onScanReceipt={scanReceipt} onSelect={setSelected} />}
+      {screen === 'profile' && <SettingsPage aiStatus={aiStatus} busy={busy} status={status} onAdd={openAdd} onDisconnect={() => void disconnect()} onHome={() => setScreen('home')} onImportMeowJot={() => { if (readOnly) return; setMeowJotImportResult(undefined); setScreen('meowjot-import') }} onLoadSampleData={() => void loadSampleData()} onClearTestData={() => void clearTestData()} onManageAccounts={() => { setAccountsReturnTo('profile'); setScreen('accounts') }} onManageAi={() => void manageAi()} onManageCategories={() => { if (!readOnly) setScreen('categories') }} onManageSheet={() => setScreen('sheet')} onManageTags={() => { if (!readOnly) { setTagManagerAdding(false); setScreen('tags') } }} onRollback={() => { if (!readOnly) void rollbackSchema() }} onScanReceipt={scanReceipt} onSummary={() => setScreen('summary')} />}
+      {screen === 'accounts' && <AccountsManager accounts={data.accounts} holdings={data.holdings} groups={data.groups} initialEditAccountId={accountEditId} readOnly={readOnly} onBack={() => { setAccountEditId(undefined); setScreen(accountsReturnTo) }} onChanged={reloadLedgerTables} onError={setError} onNotice={setNotice} />}
       {screen === 'sheet' && <GoogleSheetPage onBack={() => setScreen('profile')} onRefresh={() => void refreshSheetAccount()} refreshing={refreshing} status={status} />}
       {screen === 'meowjot-import' && <MeowJotImportPage busy={busy} onBack={() => setScreen('profile')} onImport={() => void importMeowJot()} result={meowJotImportResult} />}
       {screen === 'summary' && <SummaryPage categories={categories} data={data} latestMonth={localDateValue().slice(0, 7)} loading={syncing} month={month} monthPickerOpenInitially={visualState === 'summary-month-picker'} readOnly={readOnly} onAdd={openAdd} onBack={() => setScreen('home')} onChangeMonth={changeMonth} onOpenGroup={openGroup} onOpenProfile={() => setScreen('profile')} onScanReceipt={scanReceipt} />}

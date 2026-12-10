@@ -63,6 +63,20 @@ describe('account and investment sample data', () => {
     ])
   })
 
+  it('clears test ledger data while preserving categories, tags, and the FX holding', async () => {
+    window.location.search = '?testSheet=NgernPaiNai_data%20TEST'
+    const bridge = createMockBridge()
+    await expect(bridge.request('testData.clear', {})).resolves.toEqual({ cleared: true })
+    expect(await bridge.request('accounts.list', {})).toEqual([])
+    expect(await bridge.request('holdings.list', {})).toEqual([])
+    expect(await bridge.request('prices.list', {})).toEqual([])
+    expect(await bridge.request('categories.list', {})).not.toEqual([])
+    expect(await bridge.request('tags.list', {})).not.toEqual([])
+    window.location.search = ''
+    const realSheetBridge = createMockBridge()
+    await expect(realSheetBridge.request('testData.clear', {})).rejects.toMatchObject({ code: 'INVALID_REQUEST' })
+  })
+
   it('blocks data changes when the mock sheet is ahead of the app', async () => {
     const bridge = createMockBridge()
     await bridge.request('schema.setVersion', { version: 5 })

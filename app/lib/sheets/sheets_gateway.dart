@@ -252,6 +252,19 @@ class SheetsGateway {
   static String spreadsheetUrl(String spreadsheetId) =>
       'https://docs.google.com/spreadsheets/d/$spreadsheetId/edit';
 
+  @visibleForTesting
+  static void requireTestSpreadsheet(String configuredName, String activeName) {
+    if (!configuredName.contains('TEST') || activeName != configuredName) {
+      throw StateError('Clearing data is only allowed on the configured TEST sheet.');
+    }
+  }
+
+  @visibleForTesting
+  static List<String> testDataClearRanges(Iterable<String> tabs) => [
+    for (final tab in tabs.where((title) => RegExp(r'^Transactions_\d{4}_\d{2}$').hasMatch(title))) "'$tab'!A2:ZZ",
+    for (final tab in const ['Accounts', 'Holdings', 'Prices']) if (tabs.contains(tab)) "'$tab'!A2:ZZ",
+  ];
+
   Future<Map<String, Object?>> schemaInfo() => _schemaInfo(forceRefresh: false);
 
   Future<Map<String, Object?>> _schemaInfo({required bool forceRefresh}) async {
@@ -475,6 +488,37 @@ class SheetsGateway {
               .whereType<String>()
               .toList() ??
           <String>[];
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> clearTestData() async {
+    requireTestSpreadsheet(spreadsheetName, spreadsheetName);
+    final id = await _requireSpreadsheetId();
+    final client = await _auth.authenticatedClient();
+    try {
+      final api = sheets.SheetsApi(client);
+      final metadata = await _spreadsheetMetadata(api, id);
+      requireTestSpreadsheet(spreadsheetName, metadata.properties?.title ?? '');
+      final tabs = metadata.sheets?.map((sheet) => sheet.properties?.title).whereType<String>().toList() ?? <String>[];
+      final holdingRows = tabs.contains('Holdings')
+          ? (await api.spreadsheets.values.get(id, 'Holdings!A2:Z')).values ?? <List<Object?>>[]
+          : <List<Object?>>[];
+      final fxRows = holdingRows.where((row) => row.isNotEmpty && row.first == 'fx-usdthb').toList();
+      for (final range in testDataClearRanges(tabs)) {
+        await api.spreadsheets.values.clear(sheets.ClearValuesRequest(), id, range);
+      }
+      // Keep the hidden exchange-rate holding row if present.
+      if (tabs.contains('Holdings')) {
+        if (fxRows.isNotEmpty) {
+          await api.spreadsheets.values.update(sheets.ValueRange(values: [fxRows.first]), id, 'Holdings!A2:Z2', valueInputOption: 'RAW');
+        }
+      }
+      _cachedTables.clear();
+      _inFlightReads.clear();
+      _invalidateMetadata();
+      _validatedHeaders.clear();
     } finally {
       client.close();
     }
@@ -724,35 +768,30 @@ class SheetsGateway {
   Future<Map<String, dynamic>> updateHolding(
     String id,
     Map<String, dynamic> input,
-  ) => _updateTable('Holdings', holdingHeaders, 'holding_id', id, {
-    if (input.containsKey('accountId')) 'account_id': input['accountId'],
-    if (input.containsKey('symbol')) 'symbol': input['symbol'],
-    if (input.containsKey('name')) 'name': input['name'],
-    if (input.containsKey('unit')) 'unit': input['unit'],
-    if (input.containsKey('priceCurrency'))
-      'price_currency': input['priceCurrency'],
-    if (input.containsKey('assetClass')) 'asset_class': input['assetClass'],
-    if (input.containsKey('archived'))
-      'archived': input['archived'] == true ? 'TRUE' : 'FALSE',
-    if (input.containsKey('trackProfit'))
-      'track_profit': input['trackProfit'] == true ? 'TRUE' : 'FALSE',
-  });
+  ) async {
+    await _refreshTable('Holdings', holdingHeaders);
+    return _updateTable('Holdings', holdingHeaders, 'holding_id', id, {
+      if (input.containsKey('accountId')) 'account_id': input['accountId'],
+      if (input.containsKey('symbol')) 'symbol': input['symbol'],
+      if (input.containsKey('name')) 'name': input['name'],
+      if (input.containsKey('unit')) 'unit': input['unit'],
+      if (input.containsKey('priceCurrency'))
+        'price_currency': input['priceCurrency'],
+      if (input.containsKey('assetClass')) 'asset_class': input['assetClass'],
+      if (input.containsKey('archived'))
+        'archived': input['archived'] == true ? 'TRUE' : 'FALSE',
+      if (input.containsKey('trackProfit'))
+        'track_profit': input['trackProfit'] == true ? 'TRUE' : 'FALSE',
+    });
+  }
 
   Future<void> deleteAccount(String id) async {
-    final accountRows = await _readRows(
-      'Accounts',
-      'A2:F',
-      headers: accountHeaders,
-    );
+    final accountRows = await _refreshTable('Accounts', accountHeaders);
     final accountIndex = accountRows.indexWhere(
       (row) => row.isNotEmpty && row[0].toString() == id,
     );
     if (accountIndex < 0) throw const ItemNotFound();
-    final holdingRows = await _readRows(
-      'Holdings',
-      'A2:I',
-      headers: holdingHeaders,
-    );
+    final holdingRows = await _refreshTable('Holdings', holdingHeaders);
     final owned = <({String id, int rowNumber})>[];
     for (var index = 0; index < holdingRows.length; index++) {
       final row = holdingRows[index];
@@ -774,7 +813,7 @@ class SheetsGateway {
   }
 
   Future<void> deleteHolding(String id) async {
-    final rows = await _readRows('Holdings', 'A2:I', headers: holdingHeaders);
+    final rows = await _refreshTable('Holdings', holdingHeaders);
     final index = rows.indexWhere(
       (row) => row.isNotEmpty && row[0].toString() == id,
     );
@@ -1075,6 +1114,30 @@ class SheetsGateway {
           const <List<Object?>>[];
       _cachedTables[title] = [headers, ...values];
       return _tableMaps(_cachedTables[title]!, headers);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<List<List<Object?>>> _refreshTable(
+    String title,
+    List<String> headers,
+  ) async {
+    final spreadsheetId = await _requireSpreadsheetId();
+    final client = await _auth.authenticatedClient();
+    try {
+      final api = sheets.SheetsApi(client);
+      await _validateHeader(api, spreadsheetId, title, headers);
+      final values =
+          (await retryRead(
+            () => api.spreadsheets.values.get(
+              spreadsheetId,
+              '$title!A2:${_columnFor(headers.length)}',
+            ),
+          )).values ??
+          <List<Object?>>[];
+      _cachedTables[title] = [headers, ...values];
+      return values;
     } finally {
       client.close();
     }
@@ -1964,14 +2027,14 @@ class SheetsGateway {
       spreadsheetId,
       'Accounts',
       accountHeaders,
-      _defaultAccountRows,
+      const [],
     );
     await _seedCachedRowsIfEmpty(
       api,
       spreadsheetId,
       'Holdings',
       holdingHeaders,
-      _defaultHoldingRows,
+      const [],
     );
     return true;
   }
@@ -2003,14 +2066,14 @@ class SheetsGateway {
       spreadsheetId,
       'Accounts',
       accountHeaders,
-      _defaultAccountRows,
+      const [],
     );
     await _ensureSeededWorksheet(
       api,
       spreadsheetId,
       'Holdings',
       holdingHeaders,
-      _defaultHoldingRows,
+      const [],
     );
     await _ensureSeededWorksheet(
       api,
@@ -2072,61 +2135,6 @@ class SheetsGateway {
       }
     }
   }
-
-  static const _defaultAccountRows = [
-    ['kbank', 'KBank', 'THB', 'TRUE', '1', 'FALSE'],
-    ['truemoney', 'TrueMoney', 'THB', 'TRUE', '2', 'FALSE'],
-    ['paotang', 'Pao Tang', 'THB', 'TRUE', '3', 'FALSE'],
-    ['cash', 'Cash', 'THB', 'TRUE', '4', 'FALSE'],
-  ];
-
-  static const _defaultHoldingRows = [
-    [
-      'kbank-cash-thb',
-      'kbank',
-      'THB',
-      'Cash',
-      '',
-      'THB',
-      'cash',
-      'FALSE',
-      'FALSE',
-    ],
-    [
-      'truemoney-cash-thb',
-      'truemoney',
-      'THB',
-      'Cash',
-      '',
-      'THB',
-      'cash',
-      'FALSE',
-      'FALSE',
-    ],
-    [
-      'paotang-cash-thb',
-      'paotang',
-      'THB',
-      'Cash',
-      '',
-      'THB',
-      'cash',
-      'FALSE',
-      'FALSE',
-    ],
-    [
-      'cash-cash-thb',
-      'cash',
-      'THB',
-      'Cash',
-      '',
-      'THB',
-      'cash',
-      'FALSE',
-      'FALSE',
-    ],
-    ['fx-usdthb', '', 'USDTHB', 'USD/THB', '', 'THB', 'fx', 'FALSE', 'FALSE'],
-  ];
 
   Future<void> _reconcileDefaultCategoryRows(
     sheets.SheetsApi api,

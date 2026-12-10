@@ -224,7 +224,7 @@ test('accepts Thai text in categories, tags, and transaction notes', async ({ pa
 
   await page.goto('/?visual=add-expense')
   const form = page.getByRole('dialog', { name: 'Add transaction' })
-  await form.getByLabel('Remove from amount').fill('120')
+  await form.getByLabel('Remove from quantity').fill('120')
   await form.getByLabel('Note').fill('ข้าวกลางวันกับแม่')
   await form.getByRole('button', { name: 'Food', exact: true }).click()
   await form.getByRole('button', { name: 'Save', exact: true }).click()

@@ -147,7 +147,7 @@ for (const operation of ['transactions.create', 'transactions.update']) {
     await page.addStyleTag({ content: '.vc-switch, #__vconsole { display: none !important; }' })
     const form = page.getByRole('dialog', { name: operation === 'transactions.create' ? 'Add transaction' : 'Edit transaction' })
     if (operation === 'transactions.create') {
-      await form.getByLabel('Remove from amount').fill('120')
+      await form.getByLabel('Remove from quantity').fill('120')
       await form.getByRole('button', { name: 'Food', exact: true }).click()
     }
     await form.getByRole('button', { name: 'Save', exact: true }).click()
