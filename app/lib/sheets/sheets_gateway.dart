@@ -255,14 +255,20 @@ class SheetsGateway {
   @visibleForTesting
   static void requireTestSpreadsheet(String configuredName, String activeName) {
     if (!configuredName.contains('TEST') || activeName != configuredName) {
-      throw StateError('Clearing data is only allowed on the configured TEST sheet.');
+      throw StateError(
+        'Clearing data is only allowed on the configured TEST sheet.',
+      );
     }
   }
 
   @visibleForTesting
   static List<String> testDataClearRanges(Iterable<String> tabs) => [
-    for (final tab in tabs.where((title) => RegExp(r'^Transactions_\d{4}_\d{2}$').hasMatch(title))) "'$tab'!A2:ZZ",
-    for (final tab in const ['Accounts', 'Holdings', 'Prices']) if (tabs.contains(tab)) "'$tab'!A2:ZZ",
+    for (final tab in tabs.where(
+      (title) => RegExp(r'^Transactions_\d{4}_\d{2}$').hasMatch(title),
+    ))
+      "'$tab'!A2:ZZ",
+    for (final tab in const ['Accounts', 'Holdings', 'Prices'])
+      if (tabs.contains(tab)) "'$tab'!A2:ZZ",
   ];
 
   Future<Map<String, Object?>> schemaInfo() => _schemaInfo(forceRefresh: false);
@@ -499,20 +505,39 @@ class SheetsGateway {
     final client = await _auth.authenticatedClient();
     try {
       final api = sheets.SheetsApi(client);
+      // The cached metadata has no spreadsheet title, so read it fresh for the guard.
+      _invalidateMetadata();
       final metadata = await _spreadsheetMetadata(api, id);
       requireTestSpreadsheet(spreadsheetName, metadata.properties?.title ?? '');
-      final tabs = metadata.sheets?.map((sheet) => sheet.properties?.title).whereType<String>().toList() ?? <String>[];
+      final tabs =
+          metadata.sheets
+              ?.map((sheet) => sheet.properties?.title)
+              .whereType<String>()
+              .toList() ??
+          <String>[];
       final holdingRows = tabs.contains('Holdings')
-          ? (await api.spreadsheets.values.get(id, 'Holdings!A2:Z')).values ?? <List<Object?>>[]
+          ? (await api.spreadsheets.values.get(id, 'Holdings!A2:Z')).values ??
+                <List<Object?>>[]
           : <List<Object?>>[];
-      final fxRows = holdingRows.where((row) => row.isNotEmpty && row.first == 'fx-usdthb').toList();
+      final fxRows = holdingRows
+          .where((row) => row.isNotEmpty && row.first == 'fx-usdthb')
+          .toList();
       for (final range in testDataClearRanges(tabs)) {
-        await api.spreadsheets.values.clear(sheets.ClearValuesRequest(), id, range);
+        await api.spreadsheets.values.clear(
+          sheets.ClearValuesRequest(),
+          id,
+          range,
+        );
       }
       // Keep the hidden exchange-rate holding row if present.
       if (tabs.contains('Holdings')) {
         if (fxRows.isNotEmpty) {
-          await api.spreadsheets.values.update(sheets.ValueRange(values: [fxRows.first]), id, 'Holdings!A2:Z2', valueInputOption: 'RAW');
+          await api.spreadsheets.values.update(
+            sheets.ValueRange(values: [fxRows.first]),
+            id,
+            'Holdings!A2:Z2',
+            valueInputOption: 'RAW',
+          );
         }
       }
       _cachedTables.clear();
