@@ -153,7 +153,7 @@ describe('new entries', () => {
     expect(built.fxPrice?.price).toBe(33.84)
   })
 
-  it('saves Beam’s buy and cost on the To holding as three legs', () => {
+  it('splits the From total into purchase value and a fee removal', () => {
     const draft: LedgerDraft = {
       ...base(), mode: 'move',
       from: { accountId: 'dime', holdingId: 'dime-cash-usd', qty: '450.50', price: '1' },
@@ -162,10 +162,20 @@ describe('new entries', () => {
     }
     const legs = buildLegs(draft, sampleHoldings, pricing).legs
     expect(legs.map(leg => [leg.direction, leg.holdingId, leg.qty, leg.unitPrice, leg.priceCurrency, leg.category, leg.destination])).toEqual([
-      ['REMOVE', 'dime-cash-usd', 450.5, 1, 'USD', null, null],
+      ['REMOVE', 'dime-cash-usd', 450, 1, 'USD', null, null],
       ['ADD', 'dime-nvda', 2.5, 180, 'USD', null, null],
-      ['REMOVE', 'dime-nvda', 0.5, 1, 'USD', 'Fees', 'cost:Commission'],
+      ['REMOVE', 'dime-cash-usd', 0.5, 1, 'USD', 'Fees', 'cost:Commission'],
     ])
+  })
+
+  it('rejects fees that reach the total amount leaving From', () => {
+    const draft: LedgerDraft = {
+      ...base(), from: { ...base().from, qty: '5' },
+      costs: [{ ...newCost('kbank-cash-thb'), amount: '5' }],
+    }
+    expect(validateDraft(draft, sampleHoldings, new Date('2026-12-05T11:00:00')).costs).toMatchObject({
+      [draft.costs[0].key]: 'Fees must be less than the From amount',
+    })
   })
 
   it('rejects moving a holding into itself and future dates', () => {

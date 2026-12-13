@@ -180,7 +180,7 @@ export function draftFromGroup(group: LedgerGroup, ctx: DraftContext): LedgerDra
   return {
     ...blank,
     mode,
-    from: remove ? sideFromLeg(remove, ctx) : blank.from,
+    from: remove ? sideFromLeg({ ...remove, qty: remove.qty + group.legs.filter(leg => leg.cost && leg.holdingId === remove.holdingId).reduce((sum, leg) => sum + leg.qty * leg.unitPrice / remove.unitPrice, 0) }, ctx) : blank.from,
     to: add ? sideFromLeg(add, ctx) : blank.to,
     fromQtyTouched: Boolean(remove),
     toQtyTouched: Boolean(add), toPriceTouched: Boolean(add && priceKind(byId(ctx.holdings, add.holdingId)) === 'unit'),
@@ -190,7 +190,7 @@ export function draftFromGroup(group: LedgerGroup, ctx: DraftContext): LedgerDra
     tag: first.tag,
     category: main.find(leg => leg.category)?.category ?? '',
     evidenceUrl: first.evidenceUrl ?? '',
-    costs: group.legs.filter(leg => leg.cost).map(leg => ({ key: newKey(), amount: trim(leg.qty), holdingId: leg.holdingId, category: leg.category ?? 'Fees', label: leg.costLabel })),
+    costs: group.legs.filter(leg => leg.cost).map(leg => ({ key: newKey(), amount: trim(leg.qty * leg.unitPrice), holdingId: leg.holdingId, category: leg.category ?? 'Fees', label: leg.costLabel })),
     carry: { destination: first.destination, transactionNumber: first.transactionNumber, source: first.source, dateInferred: first.dateInferred },
   }
 }
@@ -215,8 +215,16 @@ export function validateDraft(draft: LedgerDraft, holdings: Holding[], now = new
   else if (instant.getTime() > now.getTime() + 60_000) errors.date = 'The date can’t be in the future'
   if (draft.evidenceUrl.trim() && !/^https?:\/\/\S+$/i.test(draft.evidenceUrl.trim())) errors.evidence = 'Use a link that starts with https://'
   const costErrors: Record<string, string> = {}
+  const payer = draft.mode === 'add' ? draft.to : draft.from
+  const payerHolding = byId(holdings, payer.holdingId)
+  const payerPrice = payerHolding?.assetClass === 'cash' ? 1 : num(payer.price)
+  const totalFees = draft.costs.reduce((sum, cost) => sum + num(cost.amount), 0)
   for (const cost of draft.costs) {
     if (!isValidAmountInput(cost.amount) || !(num(cost.amount) > 0)) costErrors[cost.key] = 'Enter an amount above 0'
+  }
+  if (draft.costs.length && Number.isFinite(totalFees) && totalFees >= num(payer.qty) * payerPrice) {
+    const sideLabel = draft.mode === 'add' ? 'To' : 'From'
+    for (const cost of draft.costs) costErrors[cost.key] = `Fees must be less than the ${sideLabel} amount`
   }
   if (Object.keys(costErrors).length) errors.costs = costErrors
   return errors
@@ -251,17 +259,22 @@ export function buildLegs(draft: LedgerDraft, holdings: Holding[], _pricing: Pri
     ...(draft.mode !== 'remove' ? [sideLeg(draft.to, 'ADD', holdings)] : []),
   ].map(leg => ({ ...shared, ...leg, category, evidenceUrl, destination: draft.carry.destination }))
   const costs = draft.costs.map(cost => {
-    const costSide = draft.mode === 'remove' ? draft.from : draft.to
+    const costSide = draft.mode === 'add' ? draft.to : draft.from
     const sideHolding = byId(holdings, costSide.holdingId)!
     const currency = sideHolding.priceCurrency.toUpperCase()
+    const unitPrice = sideHolding.assetClass === 'cash' ? 1 : num(costSide.price)
     return {
-      ...shared, direction: 'REMOVE' as const, accountId: sideHolding.accountId ?? '', holdingId: sideHolding.holdingId, qty: num(cost.amount),
-      unitPrice: 1, priceCurrency: currency,
+      ...shared, direction: 'REMOVE' as const, accountId: sideHolding.accountId ?? '', holdingId: sideHolding.holdingId, qty: num(cost.amount) / unitPrice,
+      unitPrice, priceCurrency: currency,
       category: cost.category || 'Fees', evidenceUrl: null, destination: costMarker(cost.label.trim()),
     }
   })
+  const fromCostsQty = costs.filter(cost => cost.holdingId === draft.from.holdingId).reduce((sum, cost) => sum + cost.qty, 0)
+  const legs = main.map(leg => leg.direction === 'REMOVE' && leg.holdingId === draft.from.holdingId
+    ? { ...leg, qty: leg.qty - fromCostsQty }
+    : leg)
   return {
-    legs: [...main, ...costs],
+    legs: [...legs, ...costs],
     ...(derivedFx ? { fxPrice: { date: shared.date, holdingId: FX_HOLDING, price: derivedFx, priceCurrency: 'THB', source: 'manual' } } : {}),
   }
 }

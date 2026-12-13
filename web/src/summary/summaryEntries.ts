@@ -4,7 +4,7 @@ import { parseTags } from '../tags/tagList'
 
 export type SummaryKind = 'expense' | 'income' | 'transfer'
 
-export interface SummaryEntry { key: string; kind: SummaryKind; group: LedgerGroup; category: string; amount: number; tags: string[]; title: string }
+export interface SummaryEntry { key: string; kind: SummaryKind; group: LedgerGroup; category: string; amount: number; tags: string[]; title: string; moved?: boolean }
 
 export interface SummaryTotals { entries: SummaryEntry[]; movedOut: number; movedIn: number; adjustments: number }
 
@@ -19,8 +19,13 @@ export function summaryEntries(groups: LedgerGroup[], boundary: Set<string>, pri
     result.costs.forEach((cost, index) => totals.entries.push({ key: `${group.groupId}:cost${index}`, kind: 'expense', group, category: cost.category, amount: cost.amount, tags, title: cost.label ? `${cost.label} · ${title}` : `${cost.category} · ${title}` }))
     if (result.kind === 'expense' || result.kind === 'income' || result.kind === 'transfer') {
       totals.entries.push({ key: group.groupId, kind: result.kind, group, category: result.kind === 'transfer' ? 'Transfer' : result.category, amount: result.amount, tags, title })
-    } else if (result.kind === 'moved-out') totals.movedOut += result.amount
-    else if (result.kind === 'moved-in') totals.movedIn += result.amount
+    } else if (result.kind === 'moved-out') {
+      totals.movedOut += result.amount
+      totals.entries.push({ key: group.groupId, kind: 'expense', group, category: result.category || 'Uncategorized', amount: result.amount, tags, title, moved: true })
+    } else if (result.kind === 'moved-in') {
+      totals.movedIn += result.amount
+      totals.entries.push({ key: group.groupId, kind: 'income', group, category: result.category || 'Uncategorized', amount: result.amount, tags, title, moved: true })
+    }
     else if (result.kind === 'adjustment') totals.adjustments += Math.abs(result.amount)
   }
   return totals

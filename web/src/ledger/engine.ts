@@ -20,8 +20,6 @@ export interface LedgerLeg {
   evidenceUrl: string | null
   /** Additional-cost line (fee, tax, shipping…) stored as an extra REMOVE leg. */
   cost: boolean
-  /** Marked cost lines describe costs already included in the main transaction value. */
-  markedCost: boolean
   costLabel: string
   legacyType?: Transaction['type']
   source: Transaction['source']
@@ -67,7 +65,6 @@ export function toLegs(rows: Transaction[]): LedgerLeg[] {
       tag: row.tag ?? null,
       evidenceUrl: row.evidenceUrl ?? null,
       cost,
-      markedCost: cost,
       costLabel: cost ? destination.slice(COST_PREFIX.length) : '',
       legacyType: row.type,
       source: row.source,
@@ -160,7 +157,7 @@ const inScope = (scope: Scope, holding?: Holding) => scope === 'all' ? true : ho
 
 export function quantitiesAt(date: string, legs: LedgerLeg[]): Record<string, number> {
   const qty: Record<string, number> = {}
-  for (const leg of legs) if (leg.date <= date && !leg.markedCost) qty[leg.holdingId] = (qty[leg.holdingId] ?? 0) + (leg.direction === 'ADD' ? leg.qty : -leg.qty)
+  for (const leg of legs) if (leg.date <= date) qty[leg.holdingId] = (qty[leg.holdingId] ?? 0) + (leg.direction === 'ADD' ? leg.qty : -leg.qty)
   return qty
 }
 
@@ -229,8 +226,8 @@ export function classify(group: LedgerGroup, boundary: Set<string>, pricing: Pri
     const sameAccount = new Set(main.map(leg => leg.accountId)).size === 1
     if (sameAccount) return { kind: insideRemoves.length ? 'trade' : 'outside', amount: sum(removes), category: category ?? '', costs }
     if (insideRemoves.length && insideAdds.length) return { kind: 'transfer', amount: sum(insideRemoves), category: category ?? 'Transfer', costs }
-    if (insideRemoves.length) return { kind: 'moved-out', amount: sum(insideRemoves), category: category ?? '', costs }
-    if (insideAdds.length) return { kind: 'moved-in', amount: sum(insideAdds), category: category ?? '', costs }
+    if (insideRemoves.length) return { kind: 'moved-out', amount: sum(insideRemoves), category: category ?? UNCATEGORIZED, costs }
+    if (insideAdds.length) return { kind: 'moved-in', amount: sum(insideAdds), category: category ?? UNCATEGORIZED, costs }
     return { kind: 'outside', amount: 0, category: category ?? '', costs }
   }
   if (insideRemoves.length) return { kind: 'expense', amount: sum(insideRemoves), category: category ?? UNCATEGORIZED, costs }
@@ -321,7 +318,7 @@ export function basisUntil(date: string, pricing: Pricing): BasisState {
       }
     }
     // Cost lines leave tracked holdings at average cost; any FX difference is realized.
-    for (const leg of group.legs.filter(item => item.cost && !item.markedCost)) {
+    for (const leg of group.legs.filter(item => item.cost)) {
       if (!tracked(leg.holdingId, pricing.holdings)) continue
       const basis = avg(leg.holdingId) * leg.qty
       change(leg.holdingId, -leg.qty, -basis)

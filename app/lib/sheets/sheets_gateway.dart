@@ -936,12 +936,15 @@ class SheetsGateway {
   }
 
   Future<List<Map<String, dynamic>>> createTransactionGroup(
-    List<Map<String, dynamic>> legs,
-  ) async => _writeTransactionGroup(legs);
+    List<Map<String, dynamic>> legs, {
+    List<Map<String, dynamic>> prices = const [],
+  }) async => _writeTransactionGroup(legs, prices: prices);
   Future<List<Map<String, dynamic>>> updateTransactionGroup(
     String groupId,
-    List<Map<String, dynamic>> legs,
-  ) async => _writeTransactionGroup(legs, replaceGroupId: groupId);
+    List<Map<String, dynamic>> legs, {
+    List<Map<String, dynamic>> prices = const [],
+  }) async =>
+      _writeTransactionGroup(legs, replaceGroupId: groupId, prices: prices);
   Future<void> deleteTransactionGroup(String groupId) async {
     await _writeTransactionGroup(const [], replaceGroupId: groupId);
   }
@@ -949,6 +952,7 @@ class SheetsGateway {
   Future<List<Map<String, dynamic>>> _writeTransactionGroup(
     List<Map<String, dynamic>> legs, {
     String? replaceGroupId,
+    List<Map<String, dynamic>> prices = const [],
   }) async {
     if (legs.isEmpty && replaceGroupId == null) {
       throw const FormatException(
@@ -959,7 +963,11 @@ class SheetsGateway {
     final client = await _auth.authenticatedClient();
     try {
       final api = sheets.SheetsApi(client);
-      final spreadsheet = await _spreadsheetMetadata(api, spreadsheetId);
+      _invalidateMetadata();
+      final spreadsheet = await retryRead(
+        () => api.spreadsheets.get(spreadsheetId),
+      );
+      _cacheMetadata(spreadsheet);
       final titles =
           spreadsheet.sheets
               ?.map((sheet) => sheet.properties?.title)
@@ -971,21 +979,16 @@ class SheetsGateway {
           .toList();
       final deletesByTab = <String, List<int>>{};
       if (replaceGroupId != null) {
-        final missing = transactionTabs
-            .where((title) => !_cachedTables.containsKey(title))
-            .toList();
-        if (missing.isNotEmpty) {
-          final response = await _dedupeRead(
-            'transactions:${missing.join(',')}',
-            () => retryRead(
-              () => api.spreadsheets.values.batchGet(
-                spreadsheetId,
-                ranges: transactionBatchRanges(missing),
-              ),
+        if (transactionTabs.isNotEmpty) {
+          final response = await retryRead(
+            () => api.spreadsheets.values.batchGet(
+              spreadsheetId,
+              ranges: transactionBatchRanges(transactionTabs),
             ),
           );
           final ranges = response.valueRanges ?? const <sheets.ValueRange>[];
-          for (var index = 0; index < missing.length; index++) {
+          for (var index = 0; index < transactionTabs.length; index++) {
+            final title = transactionTabs[index];
             final values = index < ranges.length
                 ? ranges[index].values ?? const <List<Object?>>[]
                 : const <List<Object?>>[];
@@ -993,9 +996,9 @@ class SheetsGateway {
               values.firstOrNull ?? const [],
               transactionHeaders,
             )) {
-              throw SheetFormatInvalid(missing[index]);
+              throw SheetFormatInvalid(title);
             }
-            _cachedTables[missing[index]] = values;
+            _cachedTables[title] = values;
           }
         }
         for (final title in transactionTabs) {
@@ -1016,6 +1019,7 @@ class SheetsGateway {
       }
       final groupId = replaceGroupId ?? _uuid.v4();
       final rowsByTab = <String, List<List<Object?>>>{};
+      final missingTabs = <String>{};
       final records = <Map<String, dynamic>>[];
       for (final leg in legs) {
         final date = leg['date']?.toString() ?? '';
@@ -1028,11 +1032,7 @@ class SheetsGateway {
         final tab = transactionSheet(
           '${date.substring(0, 4)}_${date.substring(5, 7)}',
         );
-        if (!titles.contains(tab) && !rowsByTab.containsKey(tab)) {
-          await _addSheet(api, spreadsheetId, tab);
-          await _writeHeader(api, spreadsheetId, tab, transactionHeaders);
-          _cachedTables[tab] = [transactionHeaders];
-        }
+        if (!titles.contains(tab)) missingTabs.add(tab);
         final id = _uuid.v4();
         final now = DateTime.now().toUtc().toIso8601String();
         final direction = leg['direction'].toString();
@@ -1064,50 +1064,135 @@ class SheetsGateway {
           leg['evidenceUrl'] ?? '',
         ]);
       }
-      for (final entry in deletesByTab.entries) {
-        entry.value.sort((a, b) => b.compareTo(a));
-        for (final rowNumber in entry.value) {
-          await _deleteRow(
-            api: api,
-            spreadsheetId: spreadsheetId,
-            sheetTitle: entry.key,
-            rowNumber: rowNumber,
-          );
-          final cached = _cachedTables[entry.key];
-          if (cached != null && rowNumber - 1 < cached.length) {
-            cached.removeAt(rowNumber - 1);
-          }
-        }
+      if (!titles.contains('Prices') && prices.isNotEmpty) {
+        missingTabs.add('Prices');
       }
-      final data = <sheets.ValueRange>[];
-      for (final entry in rowsByTab.entries) {
-        final existing =
-            _cachedTables[entry.key]?.length ??
-            (await retryRead(
-              () => api.spreadsheets.values.get(
-                spreadsheetId,
-                '${entry.key}!A:A',
+      if (missingTabs.isNotEmpty) {
+        final requests = <sheets.Request>[];
+        var nextSheetId =
+            (spreadsheet.sheets ?? const <sheets.Sheet>[])
+                .map((sheet) => sheet.properties?.sheetId ?? 0)
+                .fold<int>(0, (left, right) => left > right ? left : right) +
+            1;
+        for (final title in missingTabs) {
+          final headers = title == 'Prices' ? priceHeaders : transactionHeaders;
+          final sheetId = nextSheetId++;
+          requests.add(
+            sheets.Request(
+              addSheet: sheets.AddSheetRequest(
+                properties: sheets.SheetProperties(
+                  sheetId: sheetId,
+                  title: title,
+                ),
               ),
-            )).values?.length ??
-            0;
-        data.add(
-          sheets.ValueRange(
-            range:
-                '${entry.key}!A${existing + 1}:V${existing + entry.value.length}',
-            values: entry.value,
-          ),
-        );
-      }
-      if (data.isNotEmpty) {
-        await api.spreadsheets.values.batchUpdate(
-          sheets.BatchUpdateValuesRequest(valueInputOption: 'RAW', data: data),
+            ),
+          );
+          requests.add(
+            sheets.Request(
+              updateCells: sheets.UpdateCellsRequest(
+                range: sheets.GridRange(
+                  sheetId: sheetId,
+                  startRowIndex: 0,
+                  endRowIndex: 1,
+                  startColumnIndex: 0,
+                  endColumnIndex: headers.length,
+                ),
+                rows: [
+                  sheets.RowData(
+                    values: headers
+                        .map(
+                          (header) => sheets.CellData(
+                            userEnteredValue: sheets.ExtendedValue(
+                              stringValue: header,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ],
+                fields: 'userEnteredValue',
+              ),
+            ),
+          );
+          titles.add(title);
+          _cachedTables.remove(title);
+        }
+        await api.spreadsheets.batchUpdate(
+          sheets.BatchUpdateSpreadsheetRequest(requests: requests),
           spreadsheetId,
         );
-        for (final entry in rowsByTab.entries) {
-          _cachedTables
-              .putIfAbsent(entry.key, () => [transactionHeaders])
-              .addAll(entry.value.map((row) => List<Object?>.from(row)));
+        _invalidateMetadata();
+        _cacheMetadata(
+          await retryRead(() => api.spreadsheets.get(spreadsheetId)),
+        );
+      }
+      if (rowsByTab.isNotEmpty ||
+          deletesByTab.isNotEmpty ||
+          prices.isNotEmpty) {
+        final requests = <sheets.Request>[];
+        for (final entry in deletesByTab.entries) {
+          final sheetId = _cachedSheetIds[entry.key];
+          if (sheetId == null) throw const SheetNotReady();
+          entry.value.sort((a, b) => b.compareTo(a));
+          for (final rowNumber in entry.value) {
+            requests.add(
+              sheets.Request(
+                deleteDimension: sheets.DeleteDimensionRequest(
+                  range: sheets.DimensionRange(
+                    sheetId: sheetId,
+                    dimension: 'ROWS',
+                    startIndex: rowNumber - 1,
+                    endIndex: rowNumber,
+                  ),
+                ),
+              ),
+            );
+          }
         }
+        for (final entry in rowsByTab.entries) {
+          final sheetId = _cachedSheetIds[entry.key];
+          if (sheetId == null) throw const SheetNotReady();
+          requests.add(
+            sheets.Request(
+              appendCells: sheets.AppendCellsRequest(
+                sheetId: sheetId,
+                rows: entry.value.map(_rowData).toList(),
+                fields: 'userEnteredValue',
+              ),
+            ),
+          );
+        }
+        if (prices.isNotEmpty) {
+          final sheetId = _cachedSheetIds['Prices'];
+          if (sheetId == null) throw const SheetNotReady();
+          requests.add(
+            sheets.Request(
+              appendCells: sheets.AppendCellsRequest(
+                sheetId: sheetId,
+                rows: prices
+                    .map(
+                      (row) => _rowData([
+                        row['date'],
+                        row['holdingId'],
+                        row['price'],
+                        row['priceCurrency'],
+                        row['source'] ?? 'manual',
+                      ]),
+                    )
+                    .toList(),
+                fields: 'userEnteredValue',
+              ),
+            ),
+          );
+        }
+        for (final title in {...deletesByTab.keys, ...rowsByTab.keys}) {
+          _cachedTables.remove(title);
+        }
+        if (prices.isNotEmpty) _cachedTables.remove('Prices');
+        await api.spreadsheets.batchUpdate(
+          sheets.BatchUpdateSpreadsheetRequest(requests: requests),
+          spreadsheetId,
+        );
       }
       return records;
     } finally {
@@ -2623,6 +2708,18 @@ class SheetsGateway {
       client.close();
     }
   }
+
+  sheets.RowData _rowData(List<Object?> values) => sheets.RowData(
+    values: values.map((value) {
+      final extended = switch (value) {
+        null => sheets.ExtendedValue(stringValue: ''),
+        bool value => sheets.ExtendedValue(boolValue: value),
+        num value => sheets.ExtendedValue(numberValue: value.toDouble()),
+        _ => sheets.ExtendedValue(stringValue: value.toString()),
+      };
+      return sheets.CellData(userEnteredValue: extended);
+    }).toList(),
+  );
 
   Future<void> _deleteRow({
     required sheets.SheetsApi api,

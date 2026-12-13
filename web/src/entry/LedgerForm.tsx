@@ -92,7 +92,7 @@ export default function LedgerForm({ accounts, holdings, categories, tags, prici
     setSide(key, side => withHolding(key, side, holdingId))
   }
   const setCost = (key: string, change: Partial<CostDraft>) => update(current => ({ ...current, costs: current.costs.map(cost => cost.key === key ? { ...cost, ...change } : cost) }))
-  const costSide = draft.mode === 'remove' ? draft.from : draft.to
+  const costSide = draft.mode === 'add' ? draft.to : draft.from
 
   const save = async () => {
     setSubmitted(true)
@@ -101,9 +101,8 @@ export default function LedgerForm({ accounts, holdings, categories, tags, prici
     try {
       const built = buildLegs(draft, holdings, pricing)
       const legs = built.legs as unknown as Record<string, unknown>[]
-      if (group) await bridge.request('transactions.updateGroup', { groupId: group.groupId, legs })
-      else await bridge.request('transactions.createGroup', { legs })
-      if (built.fxPrice) await bridge.request('prices.append', { prices: [built.fxPrice] })
+      if (group) await bridge.request('transactions.updateGroup', { groupId: group.groupId, legs, ...(built.fxPrice ? { prices: [built.fxPrice] } : {}) })
+      else await bridge.request('transactions.createGroup', { legs, ...(built.fxPrice ? { prices: [built.fxPrice] } : {}) })
       await onSaved(group ? 'Transaction updated.' : 'Transaction saved.', draft.localDate.slice(0, 7))
     } catch (caught) { onError(caught, 'Could not save the transaction.') }
     finally { setSaving(false) }

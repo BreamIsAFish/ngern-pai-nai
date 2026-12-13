@@ -72,9 +72,9 @@ describe('prices and cards', () => {
     near(valueAt('kbank', '2026-11-30', overdrawn), -500)
     near(valueAt('all', '2026-11-30', overdrawn), -500)
   })
-  it('does not let a marked purchase cost change cash, shares, account value, or basis', () => {
+  it('counts fee rows as ordinary holding removals and spending', () => {
     const purchase: LegInput[] = [
-      { ...sampleGroups[10][0], date: '2026-12-05', qty: 450.5, unitPrice: 1 },
+      { ...sampleGroups[10][0], date: '2026-12-05', qty: 450, unitPrice: 1 },
       { ...sampleGroups[10][1], date: '2026-12-05', qty: 2.5, unitPrice: 180 },
       { ...sampleGroups[10][2], date: '2026-12-05', qty: 0.5, unitPrice: 1 },
     ]
@@ -83,10 +83,9 @@ describe('prices and cards', () => {
     const noCost = pricing([withoutCost], [{ date: '2026-12-01', holdingId: 'fx-usdthb', price: 35, priceCurrency: 'THB', source: 'manual' }])
     expect(quantitiesAt('2026-12-05', withCost.legs)).toMatchObject({ 'dime-cash-usd': -450.5, 'dime-nvda': 2.5 })
     expect(positions('dime', '2026-12-05', withCost).find(item => item.holding.holdingId === 'dime-nvda')?.qty).toBe(2.5)
-    near(valueAt('dime', '2026-12-05', withCost), valueAt('dime', '2026-12-05', noCost))
-    expect(cardFigures('dime', '2026-12', '2026-12-06', withCost)).toEqual(cardFigures('dime', '2026-12', '2026-12-06', noCost))
-    expect(positions('dime', '2026-12-05', withCost).map(item => [item.holding.holdingId, item.costThb]))
-      .toEqual(positions('dime', '2026-12-05', noCost).map(item => [item.holding.holdingId, item.costThb]))
+    near(valueAt('dime', '2026-12-05', withCost), valueAt('dime', '2026-12-05', noCost) - 0.5 * 35)
+    near(positions('dime', '2026-12-05', withCost).find(item => item.holding.holdingId === 'dime-nvda')!.costThb,
+      positions('dime', '2026-12-05', noCost).find(item => item.holding.holdingId === 'dime-nvda')!.costThb)
     const result = classify(groupLegs(withCost.legs).find(group => group.date === '2026-12-05')!, new Set(['dime']), withCost)
     near(result.costs[0].amount, 17.5)
     near(summarize([groupLegs(withCost.legs).find(group => group.date === '2026-12-05')!], new Set(['dime']), withCost).expense.Fees, 17.5)
@@ -152,6 +151,17 @@ describe('classification', () => {
     expect(result.kind).toBe('transfer')
     expect(result.costs).toEqual([{ category: 'Fees', amount: 10, label: 'Transfer fee' }])
   })
+  it('counts a fee as a cash removal and keeps it separate from the purchase category', () => {
+    const lunch: LegInput[] = [
+      { ...base, direction: 'REMOVE', holdingId: 'kbank-cash-thb', qty: 100, unitPrice: 1, category: 'Food' },
+      { ...base, direction: 'REMOVE', holdingId: 'kbank-cash-thb', qty: 5, unitPrice: 1, category: 'Fees', destination: 'cost:Card fee' },
+    ]
+    const p = pricing([lunch], [], [sampleHoldings[0]])
+    expect(quantitiesAt('2026-11-03', p.legs)['kbank-cash-thb']).toBe(-105)
+    const result = classify(group(lunch), new Set(['kbank']), p)
+    expect(result).toMatchObject({ kind: 'expense', amount: 100, category: 'Food', costs: [{ amount: 5, category: 'Fees' }] })
+    expect(summarize([group(lunch)], new Set(['kbank']), p).expense).toEqual({ Fees: 5, Food: 100 })
+  })
   it('describes a buy and a transfer', () => {
     const accountName = (id: string) => ({ kbank: 'KBank', truemoney: 'TrueMoney' } as Record<string, string>)[id] ?? id
     const groups = groupLegs(p.legs)
@@ -180,8 +190,8 @@ describe('profit', () => {
       { ...sampleGroups[10][0], date: '2026-12-02', direction: 'ADD', qty: 60, unitPrice: 1, priceCurrency: 'USD' },
     ]
     const p = pricing([...sampleGroups, sell])
-    // 0.25 NVDA cost ฿1,750 and sold for $60 × ฿34.20 = ฿2,052. The marked tax is informational and does not alter cash basis.
-    near(profit('dime', '2026-12-01', '2026-12-06', p).realized, 60 * 34.2 - 1750)
+    // Tax and sale legs both reduce their holdings at the current average cost.
+    near(profit('dime', '2026-12-01', '2026-12-06', p).realized, 301.76086666)
     const nvda = positions('dime', '2026-12-02', p).find(item => item.holding.holdingId === 'dime-nvda')!
     near(nvda.qty, 0.25)
     near(nvda.costThb, 1750)

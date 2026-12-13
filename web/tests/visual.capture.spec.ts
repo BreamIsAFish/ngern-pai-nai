@@ -281,8 +281,9 @@ test('uses each category breakdown color in the pie chart', async ({ page }) => 
   await expect(page.getByRole('button', { name: 'Select month, Nov 2026' })).toBeVisible()
 
   const rows = page.locator('.breakdown > button')
-  await expect(rows).toHaveCount(2)
-  await expect(rows.locator('[data-category-icon-source="image"]')).toHaveCount(2)
+  // Two expense categories plus the uncategorized money moved out of the spending accounts.
+  await expect(rows).toHaveCount(3)
+  await expect(rows.filter({ hasText: 'Uncategorized' })).toHaveCount(1)
 
   // Resolve each custom property to rgb() so it compares with the computed gradient.
   const barColors = await rows.evaluateAll((elements) => elements.map((row) => {
@@ -319,13 +320,13 @@ test('opens a Summary category to list its entries and returns to Summary', asyn
 
   const firstRow = page.locator('.breakdown > button').first()
   const name = (await firstRow.locator('.row-copy > strong').textContent())?.trim() ?? ''
-  expect(name).toBe('Food')
+  expect(name).toBe('Uncategorized')
   await firstRow.click()
   await expect(page.locator('.drill-head h2')).toHaveText(name)
   const entries = page.locator('.summary-drill .activity-row')
   expect(await entries.count()).toBeGreaterThan(0)
-  await expect(entries.filter({ hasText: 'Lunch' })).toHaveCount(2)
-  await expect(entries.filter({ hasText: 'Street food' })).toHaveCount(1)
+  await expect(entries.filter({ hasText: 'Dime top-up' })).toHaveCount(1)
+  await expect(entries.filter({ hasText: 'Gold bar' })).toHaveCount(1)
 
   await page.getByRole('button', { name: 'Back to Summary' }).click()
   await expect(page.locator('.breakdown > button')).not.toHaveCount(0)

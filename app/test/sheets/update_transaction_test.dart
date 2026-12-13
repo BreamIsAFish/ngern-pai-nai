@@ -36,6 +36,41 @@ TransactionRecord _record(String id, TransactionInput input) =>
       updatedAt: DateTime.utc(2025, 9, 17),
     );
 
+List<Object?> _groupRow(String id, String groupId) => [
+  id,
+  '2026-12-12',
+  '05:00:00',
+  'expense',
+  'Food',
+  '',
+  10,
+  'Lunch',
+  '',
+  '',
+  'manual',
+  false,
+  '',
+  '',
+  groupId,
+  'REMOVE',
+  'kbank',
+  'kbank-cash-thb',
+  10,
+  1,
+  'THB',
+  '',
+];
+
+Map<String, dynamic> _leg() => {
+  'date': '2026-12-13',
+  'direction': 'REMOVE',
+  'qty': 3,
+  'unitPrice': 1,
+  'accountId': 'kbank',
+  'holdingId': 'kbank-cash-thb',
+  'priceCurrency': 'THB',
+};
+
 void main() {
   test(
     'initial tables and transaction tabs use three Sheets reads total',
@@ -68,43 +103,52 @@ void main() {
     ]);
   });
 
-  test('updates the holding row found by ID after a delete and later create', () async {
-    final transport = _SheetTransport([]);
-    for (final title in ['Accounts', 'Holdings', 'Prices', 'Categories', 'Tags']) {
-      transport.tabs[title] = [];
-    }
-    final gateway = SheetsGateway(auth: _Auth(transport), store: _Store());
-    await gateway.listInitialTables();
-    for (final entry in [
-      ('remove-me', 'OLD', 'Old holding'),
-      ('nvda', 'NVDA', 'NVDA'),
-      ('usd-cash', 'USD', 'USD cash'),
-    ]) {
-      await gateway.createHolding({
-        'holdingId': entry.$1,
-        'accountId': 'dime',
-        'symbol': entry.$2,
-        'name': entry.$3,
-        'unit': entry.$1 == 'nvda' ? 'share' : '',
-        'priceCurrency': 'USD',
-        'assetClass': entry.$1 == 'nvda' ? 'us_stock' : 'cash',
-        'archived': false,
-        'trackProfit': true,
-      });
-    }
+  test(
+    'updates the holding row found by ID after a delete and later create',
+    () async {
+      final transport = _SheetTransport([]);
+      for (final title in [
+        'Accounts',
+        'Holdings',
+        'Prices',
+        'Categories',
+        'Tags',
+      ]) {
+        transport.tabs[title] = [];
+      }
+      final gateway = SheetsGateway(auth: _Auth(transport), store: _Store());
+      await gateway.listInitialTables();
+      for (final entry in [
+        ('remove-me', 'OLD', 'Old holding'),
+        ('nvda', 'NVDA', 'NVDA'),
+        ('usd-cash', 'USD', 'USD cash'),
+      ]) {
+        await gateway.createHolding({
+          'holdingId': entry.$1,
+          'accountId': 'dime',
+          'symbol': entry.$2,
+          'name': entry.$3,
+          'unit': entry.$1 == 'nvda' ? 'share' : '',
+          'priceCurrency': 'USD',
+          'assetClass': entry.$1 == 'nvda' ? 'us_stock' : 'cash',
+          'archived': false,
+          'trackProfit': true,
+        });
+      }
 
-    await gateway.deleteHolding('remove-me');
-    await gateway.updateHolding('nvda', {'unit': 'shares'});
+      await gateway.deleteHolding('remove-me');
+      await gateway.updateHolding('nvda', {'unit': 'shares'});
 
-    expect(transport.tabs['Holdings']!.map((row) => row[0]), [
-      'nvda',
-      'usd-cash',
-    ]);
-    expect(transport.tabs['Holdings']!.first[3], 'NVDA');
-    expect(transport.tabs['Holdings']!.first[4], 'shares');
-    expect(transport.tabs['Holdings']!.last[3], 'USD cash');
-    expect(transport.tabs['Holdings']!.last[4], '');
-  });
+      expect(transport.tabs['Holdings']!.map((row) => row[0]), [
+        'nvda',
+        'usd-cash',
+      ]);
+      expect(transport.tabs['Holdings']!.first[3], 'NVDA');
+      expect(transport.tabs['Holdings']!.first[4], 'shares');
+      expect(transport.tabs['Holdings']!.last[3], 'USD cash');
+      expect(transport.tabs['Holdings']!.last[4], '');
+    },
+  );
 
   for (final source in ['manual', 'receipt_ai']) {
     for (final move in [false, true]) {
@@ -192,6 +236,85 @@ void main() {
   );
 
   test(
+    'group replacement uses one atomic batch and appends after concurrent rows',
+    () async {
+      final transport = _SheetTransport([]);
+      transport.tabs['Transactions_2026_12'] = [
+        _groupRow('old-1', 'group-a'),
+        _groupRow('other', 'other-group'),
+      ];
+      transport.appendAfterNextRead = _groupRow('device-row', 'device-group');
+      final gateway = SheetsGateway(auth: _Auth(transport), store: _Store());
+      await gateway.updateTransactionGroup('group-a', [_leg()]);
+      final rows = transport.tabs['Transactions_2026_12']!;
+      expect(rows.map((row) => row[0]), [
+        'other',
+        'device-row',
+        isNot('old-1'),
+      ]);
+      expect(transport.atomicBatches, 1);
+    },
+  );
+
+  test('a failed group batch leaves the old rows intact', () async {
+    final transport = _SheetTransport([])..failNextBatch = true;
+    transport.tabs['Transactions_2026_12'] = [_groupRow('old-1', 'group-a')];
+    final gateway = SheetsGateway(auth: _Auth(transport), store: _Store());
+    await expectLater(
+      gateway.updateTransactionGroup('group-a', [_leg()]),
+      throwsException,
+    );
+    expect(transport.tabs['Transactions_2026_12'], [
+      _groupRow('old-1', 'group-a'),
+    ]);
+    expect(transport.atomicBatches, 1);
+  });
+
+  test('group replacement finds shifted rows from fresh ids', () async {
+    final transport = _SheetTransport([]);
+    transport.tabs['Transactions_2026_12'] = [
+      _groupRow('new-first', 'other'),
+      _groupRow('target', 'group-a'),
+    ];
+    final gateway = SheetsGateway(auth: _Auth(transport), store: _Store());
+    await gateway.updateTransactionGroup('group-a', [_leg()]);
+    expect(transport.tabs['Transactions_2026_12']!.first[0], 'new-first');
+    expect(
+      transport.tabs['Transactions_2026_12']!.any((row) => row[0] == 'target'),
+      isFalse,
+    );
+  });
+
+  test(
+    'appends the optional price row in the same batch as the transaction',
+    () async {
+      final transport = _SheetTransport([]);
+      transport.tabs['Transactions_2026_12'] = [];
+      transport.tabs['Prices'] = [];
+      final gateway = SheetsGateway(auth: _Auth(transport), store: _Store());
+      await gateway.createTransactionGroup(
+        [_leg()],
+        prices: [
+          {
+            'date': '2026-12-13',
+            'holdingId': 'fx-usdthb',
+            'price': 35,
+            'priceCurrency': 'THB',
+            'source': 'manual',
+          },
+        ],
+      );
+      expect(transport.tabs['Prices'], [
+        ['2026-12-13', 'fx-usdthb', 35, 'THB', 'manual'],
+      ]);
+      expect(
+        transport.lastBatchRequestTypes,
+        containsAll(['appendCells', 'appendCells']),
+      );
+    },
+  );
+
+  test(
     'checks receipt duplicates before updating even when the new type is transfer',
     () async {
       final transport = _SheetTransport([
@@ -245,6 +368,10 @@ class _SheetTransport {
   int readCalls = 0;
   int writeCalls = 0;
   List<List<Object?>>? writtenValues;
+  int atomicBatches = 0;
+  bool failNextBatch = false;
+  List<Object?>? appendAfterNextRead;
+  List<String> lastBatchRequestTypes = [];
 
   Future<http.Response> handle(http.Request request) async {
     final path = request.url.path;
@@ -265,6 +392,16 @@ class _SheetTransport {
       );
     }
     if (path.endsWith(':batchUpdate')) {
+      atomicBatches++;
+      if (failNextBatch) {
+        failNextBatch = false;
+        return http.Response(
+          '{"error":{"message":"failed batch"}}',
+          500,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      lastBatchRequestTypes = [];
       for (final change in body['requests'] as List) {
         if (change['addSheet'] != null) {
           final title = change['addSheet']['properties']['title'] as String;
@@ -276,6 +413,28 @@ class _SheetTransport {
           final index = range['startIndex'] as int;
           tabs[title]!.removeAt(index - 1);
           mutations.add('delete $title ${index + 1}');
+          lastBatchRequestTypes.add('deleteDimension');
+        } else if (change['appendCells'] != null) {
+          final append = change['appendCells'];
+          final title = tabs.keys.elementAt(append['sheetId'] as int);
+          final rows = (append['rows'] as List)
+              .map(
+                (row) => (row['values'] as List).map((cell) {
+                  final value =
+                      cell['userEnteredValue'] as Map<String, dynamic>;
+                  return value['stringValue'] ??
+                      value['numberValue'] ??
+                      value['boolValue'];
+                }).toList(),
+              )
+              .toList();
+          tabs[title]!.addAll(rows);
+          lastBatchRequestTypes.add('appendCells');
+        } else if (change['updateCells'] != null) {
+          final update = change['updateCells'];
+          final title = tabs.keys.elementAt(update['range']['sheetId'] as int);
+          tabs[title] = [];
+          lastBatchRequestTypes.add('updateCells');
         } else {
           throw StateError('Unexpected Sheets mutation: $body');
         }
@@ -301,6 +460,11 @@ class _SheetTransport {
             },
         ],
       };
+      if (appendAfterNextRead != null) {
+        final title = 'Transactions_2026_12';
+        tabs[title]!.add(appendAfterNextRead!);
+        appendAfterNextRead = null;
+      }
     } else if (path.contains('/values/')) {
       final range = Uri.decodeComponent(path.split('/values/').last);
       final title = range.split('!').first;
@@ -332,7 +496,9 @@ class _SheetTransport {
         ]);
         mutations.add('header $title');
       } else if (RegExp(r'!A\d+:I\d+').hasMatch(range)) {
-        final rowNumber = int.parse(RegExp(r'!A(\d+)').firstMatch(range)!.group(1)!);
+        final rowNumber = int.parse(
+          RegExp(r'!A(\d+)').firstMatch(range)!.group(1)!,
+        );
         tabs[title]![rowNumber - 2] = List<Object?>.from(body['values'][0]);
         mutations.add('update $title $rowNumber');
       } else {

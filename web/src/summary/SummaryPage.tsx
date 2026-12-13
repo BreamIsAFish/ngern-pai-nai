@@ -50,11 +50,12 @@ export default function SummaryPage({ data, categories, month, latestMonth, load
   const entries = totals.entries.filter(entry => entry.kind === kind)
   const grouping = kind === 'transfer' ? 'tag' : by
   const rows = breakdown(entries, grouping).map((row, index) => ({ ...row, color: palette[index % palette.length] }))
-  const total = entries.reduce((sum, entry) => sum + entry.amount, 0)
+  const total = entries.reduce((sum, entry) => sum + (entry.moved ? 0 : entry.amount), 0)
+  const breakdownTotal = entries.reduce((sum, entry) => sum + entry.amount, 0)
   const keysOf = (entry: typeof entries[number]) => grouping === 'category' ? [entry.category] : entry.tags.length ? entry.tags : [noTag]
   const drillEntries = drill === null ? [] : entries.filter(entry => keysOf(entry).includes(drill))
-  const gradient = rows.length && total > 0
-    ? rows.map((row, index) => `${row.color} ${rows.slice(0, index).reduce((sum, item) => sum + item.amount, 0) / total * 100}% ${rows.slice(0, index + 1).reduce((sum, item) => sum + item.amount, 0) / total * 100}%`).join(',')
+  const gradient = rows.length && breakdownTotal > 0
+    ? rows.map((row, index) => `${row.color} ${rows.slice(0, index).reduce((sum, item) => sum + item.amount, 0) / breakdownTotal * 100}% ${rows.slice(0, index + 1).reduce((sum, item) => sum + item.amount, 0) / breakdownTotal * 100}%`).join(',')
     : 'var(--track) 0 100%'
   const iconFor = (name: string) => categories.find(category => category.name === name && category.type === kind)?.iconUrl ?? null
   const label = (name: string) => grouping === 'tag' && name !== noTag ? `#${name}` : name
@@ -100,7 +101,7 @@ export default function SummaryPage({ data, categories, month, latestMonth, load
       {kind !== 'transfer' && <div className="segmented small" role="tablist" aria-label="Group by"><button aria-selected={by === 'category'} className={by === 'category' ? 'active' : ''} onClick={() => setBy('category')} role="tab" type="button">Categories</button><button aria-selected={by === 'tag'} className={by === 'tag' ? 'active' : ''} onClick={() => setBy('tag')} role="tab" type="button">Tags</button></div>}
       <div className="breakdown">{rows.map(row => <button aria-label={`${label(row.name)}, ${row.count} ${row.count === 1 ? 'entry' : 'entries'}, ${thb(row.amount)}`} key={row.name} onClick={() => { setDrill(row.name); window.scrollTo(0, 0) }} style={{ '--breakdown-color': row.color } as CSSProperties} type="button">
         <span className="row-mark">{grouping === 'category' && iconFor(row.name) ? <CategoryIcon iconUrl={iconFor(row.name)} /> : <i className="swatch" />}</span>
-        <span className="row-copy"><strong>{label(row.name)}</strong><small>{row.count} {row.count === 1 ? 'entry' : 'entries'} · {total ? Math.round(row.amount / total * 100) : 0}%</small></span>
+        <span className="row-copy"><strong>{label(row.name)}</strong><small>{row.count} {row.count === 1 ? 'entry' : 'entries'} · {breakdownTotal ? Math.round(row.amount / breakdownTotal * 100) : 0}%</small></span>
         <span className="row-amount"><b>{thb(row.amount)}</b></span>
         <span aria-hidden="true" className="bar"><span style={{ width: `${total ? row.amount / total * 100 : 0}%` }} /></span>
       </button>)}{!rows.length && <p className="empty-note">No {kind === 'expense' ? 'spending' : kind === 'income' ? 'income' : 'transfers'} this month.</p>}</div>
