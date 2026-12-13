@@ -18,6 +18,7 @@ export async function runMigrations(): Promise<{ upgraded: boolean; backupUrl?: 
   const lockToken = lock.lockToken
   if (!lockToken) throw new Error('Could not verify the sheet migration lock.')
   let backupUrl: string | undefined
+  let migrationFailed = false
   const reports: string[] = []
   try {
     const lockedInfo = await bridge.request('schema.getInfo', {})
@@ -41,10 +42,18 @@ export async function runMigrations(): Promise<{ upgraded: boolean; backupUrl?: 
     }
     return { upgraded: true, backupUrl, reports }
   } catch (error) {
+    migrationFailed = true
     const detail = error instanceof Error ? error.message : String(error)
     throw new Error(`${detail}${backupUrl ? ` Backup: ${backupUrl}` : ''}`)
   } finally {
-    await bridge.request('schema.releaseLock', { lockToken })
+    try {
+      await bridge.request('schema.releaseLock', { lockToken })
+    } catch (error) {
+      if (!migrationFailed) {
+        const detail = error instanceof Error ? error.message : String(error)
+        throw new Error(`${detail}${backupUrl ? ` Backup: ${backupUrl}` : ''}`)
+      }
+    }
   }
 }
 

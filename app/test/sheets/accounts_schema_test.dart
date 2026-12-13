@@ -10,34 +10,145 @@ import 'package:ngern_pai_nai/sheets/sheets_gateway.dart';
 import 'package:ngern_pai_nai/storage/spreadsheet_store.dart';
 
 void main() {
-  test('repairs empty v4 account tabs with headers and no default rows', () async {
-    final transport = _SchemaTransport();
-    final gateway = SheetsGateway(auth: _Auth(transport), store: _Store());
+  test(
+    'migrates a real v4 workbook through the native Sheets API sequence',
+    () async {
+      final transport = _SchemaTransport();
+      final gateway = SheetsGateway(auth: _Auth(transport), store: _Store());
 
-    await gateway.bootstrap();
+      transport.tabs['_Metadata']![1][1] = '5';
+      expect((await gateway.schemaInfo())['version'], 5);
+      transport.tabs['_Metadata']![1][1] = '4';
+      await gateway.bootstrap();
+      final info = await gateway.schemaInfo();
+      expect(info['version'], 4);
+      final lock = await gateway.acquireSchemaLock();
+      expect(lock['acquired'], isTrue);
+      final lockToken = lock['lockToken'] as String;
+      final lockedInfo = await gateway.schemaInfo();
+      final backup = await gateway.backupCopy(
+        lockedInfo['version'] as int,
+        lockedInfo['latest'] as int,
+      );
+      expect(backup, contains('backup'));
+      final names = await gateway.listTabs();
+      final before = await gateway.readWorkbook(names);
+      expect(before['Accounts']!.first, _v4AccountHeaders);
+      expect(before['Transactions_2026_12']!.first, _v4TransactionHeaders);
 
-    expect(transport.tabs['Accounts']!.first, SheetsGateway.accountHeaders);
-    expect(transport.tabs['Accounts'], [SheetsGateway.accountHeaders]);
-    expect(transport.tabs['Holdings']!.first, SheetsGateway.holdingHeaders);
-    expect(transport.tabs['Holdings'], [SheetsGateway.holdingHeaders]);
-    expect(transport.tabs['Prices']!.first, SheetsGateway.priceHeaders);
-  });
+      // Hand-built equivalent of the web v4→v5 migration output.
+      final migrated = <String, List<List<String>>>{
+        for (final name in names) name: before[name]!,
+        'Transactions_2026_12': [
+          _v5TransactionHeaders,
+          [
+            'txn-1',
+            'group-1',
+            '2026-12-01',
+            '09:00:00',
+            'expense',
+            'cash',
+            '',
+            '',
+            '',
+            'THB',
+            'Food',
+            '',
+            'Lunch',
+            '',
+            'Cafe',
+            '',
+            '',
+            'manual',
+            'false',
+            '2026-12-01T09:00:00Z',
+            '2026-12-01T09:00:00Z',
+          ],
+        ],
+        'Accounts': [
+          SheetsGateway.accountHeaders,
+          ['cash', 'Cash', 'THB', 'true', '0', 'false'],
+        ],
+        'Holdings': [SheetsGateway.holdingHeaders],
+      };
+      await gateway.writeWorkbook(migrated);
+      await gateway.setSchemaVersion(5);
+      await gateway.releaseSchemaLock(lockToken);
 
-  test('rejects a non-empty v4 account tab with a different header', () async {
-    final transport = _SchemaTransport()
-      ..tabs['Accounts'] = [
-        ['account_id', 'owner'],
-        ['mine', 'Beam'],
-      ];
-    final gateway = SheetsGateway(auth: _Auth(transport), store: _Store());
-
-    await expectLater(gateway.bootstrap(), throwsA(isA<SheetFormatInvalid>()));
-    expect(transport.tabs['Accounts'], [
-      ['account_id', 'owner'],
-      ['mine', 'Beam'],
-    ]);
-  });
+      expect(transport.tabs['_Metadata']![1], ['schema_version', '5']);
+      for (final entry in migrated.entries) {
+        if (entry.key == '_Metadata') continue;
+        expect(transport.tabs[entry.key], entry.value);
+        expect(
+          transport.tabs[entry.key]!.every(
+            (row) => row.length <= entry.value.first.length,
+          ),
+          isTrue,
+        );
+      }
+      expect(
+        transport.tabs['Transactions_2026_12']!.first,
+        _v5TransactionHeaders,
+      );
+    },
+  );
 }
+
+const _v4TransactionHeaders = [
+  'id',
+  'date',
+  'time',
+  'type',
+  'category',
+  'tag',
+  'amount',
+  'note',
+  'destination',
+  'transaction_number',
+  'source',
+  'date_inferred',
+  'created_at',
+  'updated_at',
+  'group_id',
+  'direction',
+  'account_id',
+  'holding_id',
+  'qty',
+  'unit_price',
+  'price_currency',
+  'evidence_url',
+];
+const _v4AccountHeaders = [
+  'account_id',
+  'name',
+  'base_currency',
+  'in_default_boundary',
+  'order',
+  'archived',
+];
+const _v5TransactionHeaders = [
+  'id',
+  'group_id',
+  'date',
+  'time',
+  'direction',
+  'account_id',
+  'holding_id',
+  'qty',
+  'unit_price',
+  'price_currency',
+  'category',
+  'tag',
+  'note',
+  'cost_label',
+  'merchant',
+  'transaction_number',
+  'evidence_url',
+  'source',
+  'date_inferred',
+  'created_at',
+  'updated_at',
+];
 
 class _SchemaTransport {
   final tabs = <String, List<List<Object?>>>{
@@ -47,14 +158,58 @@ class _SchemaTransport {
     ],
     'Categories': [SheetsGateway.categoryHeaders],
     'Tags': [SheetsGateway.tagHeaders],
-    'Transactions_2026_12': [SheetsGateway.transactionHeaders],
-    'Accounts': [],
-    'Holdings': [],
-    'Prices': [],
+    'Transactions_2026_12': [
+      _v4TransactionHeaders,
+      [
+        'txn-1',
+        '2026-12-01',
+        '09:00:00',
+        'expense',
+        'Food',
+        '',
+        '250',
+        'Lunch',
+        'Cafe',
+        '',
+        'manual',
+        'false',
+        '2026-12-01T09:00:00Z',
+        '2026-12-01T09:00:00Z',
+        'group-1',
+        '',
+        'cash',
+        '',
+        '',
+        '',
+        'THB',
+        '',
+      ],
+    ],
+    'Accounts': [
+      _v4AccountHeaders,
+      ['cash', 'Cash', 'THB', 'true', '0', 'false'],
+    ],
+    'Holdings': [
+      [
+        'holding_id',
+        'account_id',
+        'symbol',
+        'name',
+        'unit',
+        'price_currency',
+        'asset_class',
+        'archived',
+        'track_profit',
+      ],
+    ],
+    'Prices': [SheetsGateway.priceHeaders],
   };
 
   Future<http.Response> handle(http.Request request) async {
     final path = request.url.path;
+    if (path.endsWith('/files/sheet-1/copy')) {
+      return _json({'id': 'backup-1', 'webViewLink': 'https://backup'});
+    }
     if (path.contains('/drive/v3/files/')) {
       return _json({
         'id': 'sheet-1',
@@ -133,6 +288,10 @@ class _SchemaTransport {
               )
               .toList(),
         });
+      }
+      if (request.method == 'POST' && path.endsWith(':clear')) {
+        tabs[title] = [];
+        return _json({});
       }
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       final values = (body['values'] as List)

@@ -1352,6 +1352,9 @@ class SheetsGateway {
   }
 
   Future<String> bootstrap() async {
+    // Bootstrap may be called more than once while this gateway stays alive.
+    // Never let a cached version hide an external sheet change from migrations.
+    _cachedSchemaVersion = null;
     final account = _auth.currentAccount ?? await _auth.restoreSession();
     if (account == null) throw const GoogleAuthRequired();
     final client = await _auth.authenticatedClient();
@@ -2062,6 +2065,10 @@ class SheetsGateway {
     if (parsedVersion != null && parsedVersion > int.parse(schemaVersion)) {
       return;
     }
+    // Any supported older schema (v3, v4) must reach the migration runner
+    // intact: its headers differ from the latest ones, so validating them here
+    // would stop sheet.bootstrap before the web side can upgrade the tabs.
+    if (parsedVersion != null && parsedVersion < latestSchemaVersion) return;
     await _ensureWorksheet(
       api,
       spreadsheetId,

@@ -45,6 +45,7 @@ export default function ErrorToast({ error, onDismiss }: Props) {
   return <>
     <div className="toast error-toast" role="alert">
       <button aria-haspopup="dialog" className="toast-details" onClick={() => setDetails(error)} type="button"><span>{error.message}</span><small>Tap for details</small></button>
+      {error.backupUrl && <a href={error.backupUrl} rel="noreferrer" target="_blank">Open migration backup</a>}
       <button className="toast-dismiss" onClick={onDismiss} type="button">Dismiss</button>
     </div>
     {details && <ErrorDetailsDialog error={details} onClose={() => setDetails(undefined)} />}

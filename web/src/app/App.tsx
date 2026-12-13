@@ -30,6 +30,7 @@ import { BridgeRequestError } from '../bridge/createNativeBridge'
 import LoadingScreen from '../ui/LoadingScreen'
 import { ConfirmDialog } from '../ui/Sheet'
 import { currentVisualState } from '../visual-qa/screens'
+import startupError from './startupError'
 
 type Screen = 'home' | 'profile' | 'sheet' | 'meowjot-import' | 'summary' | 'search' | 'categories' | 'tags' | 'accounts'
 type Entry = { group?: LedgerGroup }
@@ -133,7 +134,7 @@ export default function App() {
       if (loaded.skipped) setNotice(`${loaded.skipped} malformed Sheet row${loaded.skipped === 1 ? ' was' : 's were'} skipped.`)
       }
     } catch (caught) {
-      setError(caught, 'Could not open your data.')
+      setErrorDetails(startupError(caught))
     } finally { setLoading(false) }
   }, [ledger.reload, setError]) // eslint-disable-line react-hooks/exhaustive-deps
 
