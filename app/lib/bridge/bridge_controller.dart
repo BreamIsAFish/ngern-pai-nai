@@ -216,7 +216,7 @@ class BridgeController {
       'receipts.cancel' => _cancelReceiptBatch(request.payload),
       'receipts.discard' => _discardReceiptBatch(request.payload),
       'receipts.takeInterrupted' => _takeInterruptedReceipts(),
-      'imports.meowjot' => _importMeowJot(),
+      'imports.meowjot' => _importMeowJot(request.payload),
       'transactions.list' => _listTransactions(request.payload),
       'transactions.create' => _createTransaction(request.payload),
       'transactions.update' => _updateTransaction(request.payload),
@@ -432,6 +432,8 @@ class BridgeController {
     return imports.process(
       batchId: _requiredString(payload, 'batchId'),
       imageId: _requiredString(payload, 'imageId'),
+      accountId: _requiredString(payload, 'accountId'),
+      holdingId: _requiredString(payload, 'holdingId'),
     );
   }
 
@@ -456,10 +458,16 @@ class BridgeController {
     return {'completed': await progress?.takeInterruptedCount() ?? 0};
   }
 
-  Future<Map<String, dynamic>> _importMeowJot() async {
+  Future<Map<String, dynamic>> _importMeowJot(
+    Map<String, dynamic> payload,
+  ) async {
     final imports = _meowJotImports;
     if (imports == null) throw const FormatException('Importer unavailable.');
-    return (await imports.pickAndImport()).toJson();
+    return (await imports.pickAndImport(
+      accountId: _requiredString(payload, 'accountId'),
+      holdingId: _requiredString(payload, 'holdingId'),
+      priceCurrency: _requiredString(payload, 'priceCurrency'),
+    )).toJson();
   }
 
   Future<Map<String, dynamic>> _showAiSettings() async {
@@ -695,7 +703,6 @@ class BridgeController {
         'holding_id': 'holdingId',
         'account_id': 'accountId',
         'price_currency': 'priceCurrency',
-        'asset_class': 'assetClass',
         'track_profit': 'trackProfit',
       },
       'prices': {'holding_id': 'holdingId', 'price_currency': 'priceCurrency'},

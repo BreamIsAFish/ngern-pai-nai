@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import type { Account, Holding } from '../bridge/types'
 import CategoryIcon from '../categories/CategoryIcon'
+import Icon from '../ui/Icon'
 import type { Category } from '../categories/model'
 import { UNCATEGORIZED, classify, describeGroup, legThb, summarize, type LedgerGroup, type Pricing, type Scope } from '../ledger/engine'
 import { dayLabel, money, quantity, thb } from '../ledger/format'
@@ -17,7 +18,7 @@ interface Props {
   onOpen(group: LedgerGroup): void
 }
 
-interface Row { group: LedgerGroup; title: string; subtitle: string; amount: number; sign: '+' | '−' | ''; tone: 'spend' | 'income' | 'muted'; badge?: string; original?: string; iconUrl: string | null; mark: string }
+interface Row { group: LedgerGroup; title: string; subtitle: string; amount: number; sign: '+' | '−' | ''; tone: 'spend' | 'income' | 'muted'; badge?: string; original?: string; iconUrl: string | null; uncategorized: boolean; mark: string }
 
 /** Every transaction of the viewed month that touches the selected account(s), newest first. */
 export default function ActivityList({ groups, scope, accounts, holdings, categories, pricing, boundary, onOpen }: Props) {
@@ -40,11 +41,11 @@ export default function ActivityList({ groups, scope, accounts, holdings, catego
     const uncategorized = (result.kind === 'expense' || result.kind === 'income') && result.category === UNCATEGORIZED && title !== UNCATEGORIZED
     const subtitle = [uncategorized ? UNCATEGORIZED : '', first.note && !title.toLowerCase().startsWith(first.note.toLowerCase()) ? first.note : '', accountsTouched, tags, costTotal ? `+ ${thb(costTotal)} costs` : ''].filter(Boolean).join(' · ')
     const holding = holdingOf(first.holdingId)
-    const original = holding && !(holding.assetClass === 'cash' && holding.priceCurrency.toUpperCase() === 'THB')
-      ? holding.assetClass === 'cash' ? money(first.qty, holding.priceCurrency) : `${quantity(first.qty)} ${holding.name}`
+    const original = holding && !(holding.unit === '' && holding.priceCurrency.toUpperCase() === 'THB')
+      ? holding.unit === '' ? money(first.qty, holding.priceCurrency) : `${quantity(first.qty)} ${holding.name}`
       : undefined
     const category = categories.find(item => item.name === result.category)
-    const base = { group, title, subtitle, original, iconUrl: category?.iconUrl ?? null }
+    const base = { group, title, subtitle, original, iconUrl: category?.iconUrl ?? null, uncategorized: result.category === UNCATEGORIZED }
     switch (result.kind) {
       case 'expense': return { ...base, amount: result.amount + result.costs.reduce((sum, cost) => sum + cost.amount, 0), sign: '−', tone: 'spend', mark: '−' }
       case 'income': return { ...base, amount: result.amount, sign: '+', tone: 'income', mark: '+' }
@@ -74,7 +75,7 @@ export default function ActivityList({ groups, scope, accounts, holdings, catego
       {rows.map((row, index) => <Fragment key={row.group.groupId}>
         {(index === 0 || rows[index - 1].group.date !== row.group.date) && <h3 className="day-header">{dayLabel(row.group.date)}</h3>}
         <button aria-label={`${row.title}, ${row.sign}${thb(row.amount)}${row.badge ? `, ${row.badge}` : ''}`} className={`activity-row tone-${row.tone}`} data-group={row.group.groupId} onClick={() => onOpen(row.group)} type="button">
-          <span className="row-mark">{row.iconUrl ? <CategoryIcon iconUrl={row.iconUrl} /> : row.mark}</span>
+          <span className="row-mark">{row.iconUrl ? <CategoryIcon iconUrl={row.iconUrl} /> : row.uncategorized ? <Icon name="note" /> : row.mark}</span>
           <span className="row-copy"><strong>{row.title}</strong>{row.subtitle && <small>{row.subtitle}</small>}</span>
           <span className="row-amount"><b>{row.sign}{thb(row.amount)}</b><small>{row.badge ?? row.original ?? ''}{row.badge && row.original ? ` · ${row.original}` : ''}</small></span>
         </button>

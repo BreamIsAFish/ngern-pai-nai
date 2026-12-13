@@ -25,6 +25,7 @@ export interface LedgerLeg {
   source: Transaction['source']
   /** Receipt fields kept so an edit does not lose them. */
   destination: string | null
+  merchant?: string | null
   transactionNumber: string | null
   dateInferred: boolean
 }
@@ -43,8 +44,8 @@ const isAdjustment = (category: string | null) => (category ?? '').trim().toLowe
 /** Maps native/mock transaction rows (legacy rows included) to ledger legs. */
 export function toLegs(rows: Transaction[]): LedgerLeg[] {
   return markLegacyCosts(rows.map(row => {
-    const destination = row.destination ?? ''
-    const cost = destination.startsWith(COST_PREFIX)
+    const destination = row.merchant ?? row.destination ?? ''
+    const cost = row.costLabel != null || destination.startsWith(COST_PREFIX)
     const direction = row.direction ?? (row.type === 'income' ? 'ADD' : 'REMOVE')
     // Rows are saved in UTC; the ledger works in the phone's local days.
     const instant = new Date(`${row.date}T${row.time || '00:00:00'}Z`)
@@ -65,9 +66,10 @@ export function toLegs(rows: Transaction[]): LedgerLeg[] {
       tag: row.tag ?? null,
       evidenceUrl: row.evidenceUrl ?? null,
       cost,
-      costLabel: cost ? destination.slice(COST_PREFIX.length) : '',
-      legacyType: row.type,
+      costLabel: row.costLabel ?? (cost ? destination.slice(COST_PREFIX.length) : ''),
+      legacyType: row.category === 'Transfer' ? 'transfer' : row.type,
       source: row.source,
+      merchant: row.merchant ?? null,
       destination: cost ? null : row.destination ?? null,
       transactionNumber: row.transactionNumber ?? null,
       dateInferred: row.dateInferred ?? false,
@@ -98,8 +100,9 @@ export function groupLegs(legs: LedgerLeg[]): LedgerGroup[] {
 export interface Pricing { prices: Price[]; legs: LedgerLeg[]; holdings: Holding[] }
 
 const holdingById = (holdings: Holding[], id: string) => holdings.find(holding => holding.holdingId === id)
-const isForeignCash = (holding?: Holding) => holding?.assetClass === 'cash' && holding.priceCurrency.toUpperCase() !== 'THB'
-const isThbCash = (holding?: Holding) => holding?.assetClass === 'cash' && holding.priceCurrency.toUpperCase() === 'THB'
+const isCash = (holding?: Holding) => Boolean(holding && holding.unit.trim() === '')
+const isForeignCash = (holding?: Holding) => isCash(holding) && holding!.priceCurrency.toUpperCase() !== 'THB'
+const isThbCash = (holding?: Holding) => isCash(holding) && holding!.priceCurrency.toUpperCase() === 'THB'
 
 /** Latest USD→THB rate on or before the date: saved prices first, then rates used in saved legs. */
 export function fxRate(date: string, pricing: Pricing): number | undefined {
@@ -288,7 +291,7 @@ export function basisUntil(date: string, pricing: Pricing): BasisState {
       if (tracked(leg.holdingId, pricing.holdings)) {
         const basis = avg(leg.holdingId) * leg.qty
         change(leg.holdingId, -leg.qty, -basis)
-        if (adds.length && holdingById(pricing.holdings, leg.holdingId)?.assetClass !== 'cash') {
+        if (adds.length && !isCash(holdingById(pricing.holdings, leg.holdingId))) {
           // Selling an asset realizes its gain; what comes back starts at market value.
           const market = legThb(leg, pricing)
           state.events.push({ date: group.date, holdingId: leg.holdingId, realized: market - basis })
@@ -392,7 +395,7 @@ export function valueSeries(scope: Scope, start: string, end: string, pricing: P
 
 export interface Describe { holdings: Holding[]; accountName(id: string): string }
 
-const unitLabel = (holding?: Holding) => holding ? (holding.assetClass === 'cash' ? holding.priceCurrency.toUpperCase() : holding.name) : ''
+const unitLabel = (holding?: Holding) => holding ? (isCash(holding) ? holding.priceCurrency.toUpperCase() : holding.name) : ''
 
 /** A short title for a group when it has no category. */
 export function describeGroup(group: LedgerGroup, ctx: Describe): string {
@@ -407,8 +410,8 @@ export function describeGroup(group: LedgerGroup, ctx: Describe): string {
     const from = removes[0], to = adds[0]
     const fromHolding = holding(from), toHolding = holding(to)
     if (from.accountId === to.accountId) {
-      if (fromHolding?.assetClass === 'cash' && toHolding?.assetClass !== 'cash') return `Buy ${unitLabel(toHolding)} ${fmt(to.qty)}`
-      if (fromHolding?.assetClass !== 'cash' && toHolding?.assetClass === 'cash') return `Sell ${unitLabel(fromHolding)} ${fmt(from.qty)}`
+      if (isCash(fromHolding) && !isCash(toHolding)) return `Buy ${unitLabel(toHolding)} ${fmt(to.qty)}`
+      if (!isCash(fromHolding) && isCash(toHolding)) return `Sell ${unitLabel(fromHolding)} ${fmt(from.qty)}`
       return `${unitLabel(fromHolding)} → ${unitLabel(toHolding)}`
     }
     return `${ctx.accountName(from.accountId)} → ${ctx.accountName(to.accountId)}`

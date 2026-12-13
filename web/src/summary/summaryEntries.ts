@@ -40,7 +40,7 @@ export function breakdown(entries: SummaryEntry[], by: 'category' | 'tag') {
     const keys = by === 'category' ? [entry.category] : entry.tags.length ? entry.tags : [noTag]
     for (const key of keys) {
       const current = map.get(key) ?? { amount: 0, count: 0 }
-      map.set(key, { amount: current.amount + entry.amount, count: current.count + 1 })
+      map.set(key, { amount: current.amount + entry.amount / keys.length, count: current.count + 1 })
     }
   }
   return [...map.entries()].map(([name, value]) => ({ name, ...value })).sort((a, b) => b.amount - a.amount)

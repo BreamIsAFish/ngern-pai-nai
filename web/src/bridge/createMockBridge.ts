@@ -51,7 +51,7 @@ export default function createMockBridge(): BridgeClient {
   let holdings = visualState === 'empty-accounts' ? [] : [...demoHoldings]
   let prices = [...demoPrices]
   let legs = [...demoLegs]
-  let schemaVersion = visualState === 'readonly' ? 5 : 4
+  let schemaVersion = visualState === 'readonly' ? 6 : 5
   let migrationLocked = false
   let migrationLockToken: string | undefined
   let aiConfigured = true
@@ -63,7 +63,7 @@ export default function createMockBridge(): BridgeClient {
     accountEmail: signedIn ? 'demo@gmail.com' : undefined,
     spreadsheetName: sheetReady || spreadsheetTrashed ? (new URLSearchParams(window.location.search).get('testSheet') ?? 'NgernPaiNai_data') : undefined,
     sheetSchemaVersion: schemaVersion,
-    readOnly: schemaVersion > 4,
+    readOnly: schemaVersion > 5,
     spreadsheetUrl: sheetReady || spreadsheetTrashed ? `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit` : undefined,
   })
   const stamp = () => new Date().toISOString()
@@ -72,8 +72,8 @@ export default function createMockBridge(): BridgeClient {
     async request<Operation extends BridgeOperation>(operation: Operation, payload: BridgeOperations[Operation]['payload']): Promise<BridgeOperations[Operation]['result']> {
       await new Promise((resolve) => window.setTimeout(resolve, 80))
       const writes = operation === 'testData.clear' || operation.startsWith('transactions.create') || operation.startsWith('transactions.update') || operation.startsWith('transactions.delete') || operation.startsWith('accounts.create') || operation.startsWith('accounts.update') || operation.startsWith('accounts.delete') || operation === 'accounts.reorder' || operation.startsWith('holdings.create') || operation.startsWith('holdings.update') || operation.startsWith('holdings.delete') || operation.startsWith('categories.create') || operation.startsWith('categories.update') || operation.startsWith('categories.delete') || operation.startsWith('tags.create') || operation.startsWith('tags.update') || operation.startsWith('tags.delete') || operation === 'prices.append' || operation === 'imports.meowjot' || operation === 'receipts.process' || operation === 'schema.acquireLock' || operation === 'schema.releaseLock' || operation === 'schema.setVersion' || operation === 'sheet.writeWorkbook'
-      if (schemaVersion > 4 && writes) throw new BridgeRequestError('UPDATE_REQUIRED', 'This sheet uses a newer schema. Update the app to make changes.', undefined, operation)
-      if (schemaVersion < 4 && (operation.startsWith('transactions.') || operation.startsWith('accounts.') || operation.startsWith('holdings.') || operation.startsWith('categories.') || operation.startsWith('tags.') || operation === 'prices.append' || operation === 'imports.meowjot' || operation === 'receipts.process')) throw new BridgeRequestError('MIGRATION_REQUIRED', 'Upgrade your sheet before making changes.', undefined, operation)
+      if (schemaVersion > 5 && writes) throw new BridgeRequestError('UPDATE_REQUIRED', 'This sheet uses a newer schema. Update the app to make changes.', undefined, operation)
+      if (schemaVersion < 5 && (operation.startsWith('transactions.') || operation.startsWith('accounts.') || operation.startsWith('holdings.') || operation.startsWith('categories.') || operation.startsWith('tags.') || operation === 'prices.append' || operation === 'imports.meowjot' || operation === 'receipts.process')) throw new BridgeRequestError('MIGRATION_REQUIRED', 'Upgrade your sheet before making changes.', undefined, operation)
       let result: unknown
       switch (operation) {
         case 'app.getStatus': result = status(); break
@@ -87,10 +87,10 @@ export default function createMockBridge(): BridgeClient {
         case 'sheet.resetTransactions': transactions = []; result = status(); break
         case 'testData.clear': {
           if (!status().spreadsheetName?.includes('TEST')) throw new BridgeRequestError('INVALID_REQUEST', 'Clearing data is only allowed on the configured TEST sheet.', undefined, operation)
-          transactions = []; legs = []; accounts = []; holdings = holdings.filter(item => item.holdingId === 'fx-usdthb'); prices = []
+          transactions = []; legs = []; accounts = []; holdings = []; prices = []
           result = { cleared: true }; break
         }
-        case 'schema.getInfo': result = { version: schemaVersion, latest: 4, locked: migrationLocked, lockToken: migrationLockToken }; break
+        case 'schema.getInfo': result = { version: schemaVersion, latest: 5, locked: migrationLocked, lockToken: migrationLockToken }; break
         case 'schema.acquireLock': { const acquired = !migrationLocked; migrationLocked = acquired; migrationLockToken = acquired ? createRandomId() : migrationLockToken; result = { acquired, lockToken: acquired ? migrationLockToken : undefined, lockedAt: acquired ? stamp() : undefined }; break }
         case 'schema.releaseLock': { const token = (payload as BridgeOperations['schema.releaseLock']['payload']).lockToken; if (token === migrationLockToken) { migrationLocked = false; migrationLockToken = undefined }; result = { released: true }; break }
         case 'schema.setVersion': schemaVersion = (payload as BridgeOperations['schema.setVersion']['payload']).version; result = { version: schemaVersion }; break
@@ -104,8 +104,8 @@ export default function createMockBridge(): BridgeClient {
         case 'data.initialTables': result = { accounts: [...accounts], holdings: [...holdings], prices: [...prices], categories: [...categories], tags: [...tags] }; break
         case 'sheet.readWorkbook': result = { sheets: {} }; break
         case 'sheet.writeWorkbook': result = { written: Object.keys((payload as BridgeOperations['sheet.writeWorkbook']['payload']).workbook.sheets) }; break
-        case 'transactions.createGroup': { if (visualState === 'add-expense-create-error') { await new Promise((resolve) => window.setTimeout(resolve, 320)); throw new BridgeRequestError('MOCK_ERROR', 'Could not create transaction.', undefined, operation) } const { legs: input, prices: addedPrices = [] } = payload as BridgeOperations['transactions.createGroup']['payload']; const groupId = createRandomId(); const group = input.map(leg => ({ ...leg, id: createRandomId(), groupId, type: leg.direction === 'ADD' ? 'income' : 'expense', amount: Number(leg.qty ?? 0) * Number(leg.unitPrice ?? 1), time: leg.time ?? '00:00:00', tag: leg.tag ?? null, destination: leg.destination ?? null, transactionNumber: leg.transactionNumber ?? null, source: leg.source === 'receipt_ai' ? 'receipt_ai' : 'manual', dateInferred: false, createdAt: stamp(), updatedAt: stamp() })); legs = [...legs, ...group]; prices = [...prices, ...addedPrices]; result = { legs: group }; break }
-        case 'transactions.updateGroup': { if (visualState === 'edit-transaction-update-error') { await new Promise((resolve) => window.setTimeout(resolve, 320)); throw new BridgeRequestError('MOCK_ERROR', 'Could not update transaction.', undefined, operation) } const { groupId, legs: updated, prices: addedPrices = [] } = payload as BridgeOperations['transactions.updateGroup']['payload']; const group = updated.map(leg => ({ ...leg, id: createRandomId(), groupId, type: leg.direction === 'ADD' ? 'income' : 'expense', amount: Number(leg.qty ?? 0) * Number(leg.unitPrice ?? 1), time: leg.time ?? '00:00:00', tag: leg.tag ?? null, destination: leg.destination ?? null, transactionNumber: leg.transactionNumber ?? null, source: leg.source === 'receipt_ai' ? 'receipt_ai' : 'manual', dateInferred: false, createdAt: stamp(), updatedAt: stamp() })); legs = [...legs.filter(leg => leg.groupId !== groupId), ...group]; transactions = transactions.filter(item => (item.groupId || item.id) !== groupId); prices = [...prices, ...addedPrices]; result = { legs: group }; break }
+        case 'transactions.createGroup': { if (visualState === 'add-expense-create-error') { await new Promise((resolve) => window.setTimeout(resolve, 320)); throw new BridgeRequestError('MOCK_ERROR', 'Could not create transaction.', undefined, operation) } const { legs: input, prices: addedPrices = [] } = payload as BridgeOperations['transactions.createGroup']['payload']; const groupId = createRandomId(); const group = input.map(leg => ({ ...leg, id: createRandomId(), groupId, type: leg.direction === 'ADD' ? 'income' : 'expense', amount: Number(leg.qty ?? 0) * Number(leg.unitPrice ?? 1), time: leg.time ?? '00:00:00', tag: leg.tag ?? null, destination: String(leg.destination ?? '').startsWith('cost:') ? null : leg.destination ?? null, costLabel: String(leg.destination ?? '').startsWith('cost:') ? String(leg.destination).slice(5) || 'Fee' : null, merchant: String(leg.destination ?? '').startsWith('cost:') ? null : leg.destination ?? null, transactionNumber: leg.transactionNumber ?? null, source: leg.source === 'receipt_ai' ? 'receipt_ai' : 'manual', dateInferred: leg.dateInferred === true, createdAt: stamp(), updatedAt: stamp() })); legs = [...legs, ...group]; prices = [...prices, ...addedPrices]; result = { legs: group }; break }
+        case 'transactions.updateGroup': { if (visualState === 'edit-transaction-update-error') { await new Promise((resolve) => window.setTimeout(resolve, 320)); throw new BridgeRequestError('MOCK_ERROR', 'Could not update transaction.', undefined, operation) } const { groupId, legs: updated, prices: addedPrices = [] } = payload as BridgeOperations['transactions.updateGroup']['payload']; const group = updated.map(leg => ({ ...leg, id: createRandomId(), groupId, type: leg.direction === 'ADD' ? 'income' : 'expense', amount: Number(leg.qty ?? 0) * Number(leg.unitPrice ?? 1), time: leg.time ?? '00:00:00', tag: leg.tag ?? null, destination: String(leg.destination ?? '').startsWith('cost:') ? null : leg.destination ?? null, costLabel: String(leg.destination ?? '').startsWith('cost:') ? String(leg.destination).slice(5) || 'Fee' : null, merchant: String(leg.destination ?? '').startsWith('cost:') ? null : leg.destination ?? null, transactionNumber: leg.transactionNumber ?? null, source: leg.source === 'receipt_ai' ? 'receipt_ai' : 'manual', dateInferred: leg.dateInferred === true, createdAt: stamp(), updatedAt: stamp() })); legs = [...legs.filter(leg => leg.groupId !== groupId), ...group]; transactions = transactions.filter(item => (item.groupId || item.id) !== groupId); prices = [...prices, ...addedPrices]; result = { legs: group }; break }
         case 'transactions.deleteGroup': { if (visualState === 'edit-transaction-delete-error') { await new Promise((resolve) => window.setTimeout(resolve, 320)); throw new BridgeRequestError('MOCK_ERROR', 'Could not delete transaction.', undefined, operation) } const { groupId } = payload as BridgeOperations['transactions.deleteGroup']['payload']; legs = legs.filter(leg => leg.groupId !== groupId); transactions = transactions.filter(item => (item.groupId || item.id) !== groupId); result = { groupId }; break }
         case 'accounts.list': result = [...accounts]; break
         case 'accounts.create': { const input = (payload as BridgeOperations['accounts.create']['payload']).account; const base = input.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'account'; let accountId = input.accountId ?? base; let suffix = 2; while (accounts.some(item => item.accountId === accountId)) accountId = `${base}-${suffix++}`; const account = { ...input, accountId } as Account; accounts = [...accounts, account]; result = account; break }
@@ -122,7 +122,7 @@ export default function createMockBridge(): BridgeClient {
           break
         }
         case 'holdings.list': result = [...holdings]; break
-        case 'holdings.create': { const input = (payload as BridgeOperations['holdings.create']['payload']).holding; const holding = { ...input, holdingId: input.holdingId ?? createRandomId(), trackProfit: input.trackProfit ?? (input.assetClass !== 'cash' || input.priceCurrency.toUpperCase() !== 'THB') } as Holding; holdings = [...holdings, holding]; result = holding; break }
+        case 'holdings.create': { const input = (payload as BridgeOperations['holdings.create']['payload']).holding; const accountCurrency = accounts.find(item => item.accountId === input.accountId)?.baseCurrency ?? 'THB'; const holding = { ...input, holdingId: input.holdingId ?? createRandomId(), trackProfit: input.trackProfit ?? !(input.unit === '' && input.priceCurrency.toUpperCase() === accountCurrency.toUpperCase()) } as Holding; holdings = [...holdings, holding]; result = holding; break }
         case 'holdings.update': { const update = payload as BridgeOperations['holdings.update']['payload']; holdings = holdings.map(item => item.holdingId === update.holdingId ? { ...item, ...update.holding } : item); result = holdings.find(item => item.holdingId === update.holdingId); break }
         case 'holdings.delete': {
           const { holdingId } = payload as BridgeOperations['holdings.delete']['payload']
@@ -143,8 +143,9 @@ export default function createMockBridge(): BridgeClient {
           break
         }
         case 'receipts.process': {
-          const { imageId } = payload as BridgeOperations['receipts.process']['payload']
-          const transaction: Transaction = { id: `mock-${imageId}`, groupId: `mock-${imageId}`, direction: 'REMOVE', accountId: 'kbank', holdingId: 'kbank-cash-thb', qty: imageId === 'receipt-1' ? 245 : 89, unitPrice: 1, priceCurrency: 'THB', evidenceUrl: null, date: today, time: '05:30:00', type: 'expense', category: null, tag: null, amount: imageId === 'receipt-1' ? 245 : 89, note: 'อาหารและเครื่องดื่ม', destination: 'ร้านตัวอย่าง', transactionNumber: `TX-${imageId}`, source: 'receipt_ai', dateInferred: false, createdAt: stamp(), updatedAt: stamp() }
+          const { imageId, accountId, holdingId } = payload as BridgeOperations['receipts.process']['payload']
+          const receiptInstant = new Date(Date.now() - 60 * 60 * 1000)
+          const transaction: Transaction = { id: `mock-${imageId}`, groupId: `mock-${imageId}`, direction: 'REMOVE', accountId, holdingId, qty: imageId === 'receipt-1' ? 245 : 89, unitPrice: 1, priceCurrency: 'THB', evidenceUrl: null, date: receiptInstant.toISOString().slice(0, 10), time: receiptInstant.toISOString().slice(11, 19), type: 'expense', category: null, tag: null, amount: imageId === 'receipt-1' ? 245 : 89, note: 'อาหารและเครื่องดื่ม', destination: 'ร้านตัวอย่าง', transactionNumber: `TX-${imageId}`, source: 'receipt_ai', dateInferred: false, createdAt: stamp(), updatedAt: stamp() }
           if (visualState === 'receipt-results' && imageId === 'receipt-2') {
             result = { status: 'duplicate', transaction: seedTransactions[0], warnings: [] }
             break
@@ -160,7 +161,7 @@ export default function createMockBridge(): BridgeClient {
         case 'receipts.cancel': result = { cancelled: true }; break
         case 'receipts.discard': result = { discarded: true }; break
         case 'receipts.takeInterrupted': result = { completed: 0 }; break
-        case 'imports.meowjot': result = { cancelled: false, fileName: 'meowjot-export.csv', sourceRows: 476, imported: 462, duplicates: 9, skippedZeroAmount: 5 }; break
+        case 'imports.meowjot': { const { accountId, holdingId } = payload as BridgeOperations['imports.meowjot']['payload']; void accountId; void holdingId; result = { cancelled: false, fileName: 'meowjot-export.csv', sourceRows: 476, imported: 462, duplicates: 9, skippedZeroAmount: 5 }; break }
         case 'transactions.list': {
           const months = (payload as BridgeOperations['transactions.list']['payload']).utcMonths
           if (!months.length || months.length > 12) throw new BridgeRequestError('INVALID_REQUEST', 'Check the details and try again.', { message: 'Invalid month range.' }, 'transactions.list')

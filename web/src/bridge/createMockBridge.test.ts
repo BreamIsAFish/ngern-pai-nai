@@ -63,7 +63,7 @@ describe('account and investment sample data', () => {
     ])
   })
 
-  it('clears test ledger data while preserving categories, tags, and the FX holding', async () => {
+  it('clears test ledger data while preserving categories and tags', async () => {
     window.location.search = '?testSheet=NgernPaiNai_data%20TEST'
     const bridge = createMockBridge()
     await expect(bridge.request('testData.clear', {})).resolves.toEqual({ cleared: true })
@@ -79,7 +79,7 @@ describe('account and investment sample data', () => {
 
   it('blocks data changes when the mock sheet is ahead of the app', async () => {
     const bridge = createMockBridge()
-    await bridge.request('schema.setVersion', { version: 5 })
+    await bridge.request('schema.setVersion', { version: 6 })
     await expect(bridge.request('accounts.create', { account: { name: 'Later', baseCurrency: 'THB', inDefaultBoundary: false, order: 6, archived: false } }))
       .rejects.toMatchObject({ code: 'UPDATE_REQUIRED' })
   })
@@ -99,7 +99,7 @@ describe('account and investment sample data', () => {
       account: { name: 'Unused', baseCurrency: 'THB', inDefaultBoundary: false, order: 9, archived: false },
     })
     await bridge.request('holdings.create', {
-      holding: { accountId: account.accountId, symbol: 'TEST', name: 'Test', unit: '', priceCurrency: 'THB', assetClass: 'th_stock', archived: false, trackProfit: false },
+      holding: { accountId: account.accountId, name: 'Test', unit: 'share', priceCurrency: 'THB', archived: false, trackProfit: false },
     })
 
     await expect(bridge.request('accounts.delete', { accountId: account.accountId }))
@@ -114,7 +114,7 @@ describe('account and investment sample data', () => {
       account: { name: 'Wise', baseCurrency: 'THB', inDefaultBoundary: false, order: 9, archived: false },
     })
     const holding = await bridge.request('holdings.create', {
-      holding: { holdingId: `${account.accountId}-cash-thb`, accountId: account.accountId, symbol: 'THB', name: 'Cash', unit: '', priceCurrency: 'THB', assetClass: 'cash', archived: false, trackProfit: false },
+      holding: { holdingId: `${account.accountId}-cash-thb`, accountId: account.accountId, name: 'Cash', unit: '', priceCurrency: 'THB', archived: false, trackProfit: false },
     })
 
     await bridge.request('accounts.update', { accountId: account.accountId, account: { baseCurrency: 'USD' } })

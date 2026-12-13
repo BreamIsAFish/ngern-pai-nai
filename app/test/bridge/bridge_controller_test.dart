@@ -19,6 +19,8 @@ Map<String, dynamic> transferPayload(String source) => {
   'transactionNumber': source == 'receipt_ai' ? 'TX-123' : null,
   'source': source,
   'dateInferred': false,
+  'accountId': 'kbank',
+  'holdingId': 'kbank-cash-thb',
 };
 
 void main() {
@@ -59,6 +61,7 @@ void main() {
           'qty': 120.5,
           'unitPrice': 1,
           'priceCurrency': 'THB',
+          'merchant': 'Savings',
         });
         expect(saved.id, 'tx-1');
       },

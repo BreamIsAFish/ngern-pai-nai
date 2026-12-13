@@ -50,7 +50,7 @@ export default function SummaryPage({ data, categories, month, latestMonth, load
   const entries = totals.entries.filter(entry => entry.kind === kind)
   const grouping = kind === 'transfer' ? 'tag' : by
   const rows = breakdown(entries, grouping).map((row, index) => ({ ...row, color: palette[index % palette.length] }))
-  const total = entries.reduce((sum, entry) => sum + (entry.moved ? 0 : entry.amount), 0)
+  const total = entries.reduce((sum, entry) => sum + entry.amount, 0)
   const breakdownTotal = entries.reduce((sum, entry) => sum + entry.amount, 0)
   const keysOf = (entry: typeof entries[number]) => grouping === 'category' ? [entry.category] : entry.tags.length ? entry.tags : [noTag]
   const drillEntries = drill === null ? [] : entries.filter(entry => keysOf(entry).includes(drill))
@@ -74,7 +74,7 @@ export default function SummaryPage({ data, categories, month, latestMonth, load
     {drill !== null ? <section className="summary-drill">
       <div className="drill-head"><h2>{label(drill)}</h2><b>{thb(drillEntries.reduce((sum, entry) => sum + entry.amount, 0))}</b><small>{drillEntries.length} {drillEntries.length === 1 ? 'entry' : 'entries'}</small></div>
       <div className="activity">{drillEntries.map(entry => <button className="activity-row" key={entry.key} onClick={() => onOpenGroup(entry.group)} type="button">
-        <span className="row-mark">{iconFor(entry.category) ? <CategoryIcon iconUrl={iconFor(entry.category)} /> : '·'}</span>
+        <span className="row-mark">{iconFor(entry.category) ? <CategoryIcon iconUrl={iconFor(entry.category)} /> : entry.category === 'Uncategorized' ? <Icon name="note" /> : '·'}</span>
         <span className="row-copy"><strong>{entry.title}</strong><small>{[entry.group.legs[0]?.note && entry.group.legs[0].note !== entry.title ? entry.group.legs[0].note : '', dayLabel(entry.group.date)].filter(Boolean).join(' · ')}</small></span>
         <span className="row-amount"><b>{thb(entry.amount)}</b></span>
       </button>)}</div>
@@ -94,13 +94,11 @@ export default function SummaryPage({ data, categories, month, latestMonth, load
         </div>
       </section>
       <div className="summary-lines">
-        {totals.movedOut > 0 && <span>Moved out of counted accounts <b>{thb(totals.movedOut)}</b></span>}
-        {totals.movedIn > 0 && <span>Moved in from other accounts <b>{thb(totals.movedIn)}</b></span>}
         {kind !== 'transfer' && transferCount > 0 && <span>{transferCount} {transferCount === 1 ? 'transfer' : 'transfers'} not counted</span>}
       </div>
       {kind !== 'transfer' && <div className="segmented small" role="tablist" aria-label="Group by"><button aria-selected={by === 'category'} className={by === 'category' ? 'active' : ''} onClick={() => setBy('category')} role="tab" type="button">Categories</button><button aria-selected={by === 'tag'} className={by === 'tag' ? 'active' : ''} onClick={() => setBy('tag')} role="tab" type="button">Tags</button></div>}
       <div className="breakdown">{rows.map(row => <button aria-label={`${label(row.name)}, ${row.count} ${row.count === 1 ? 'entry' : 'entries'}, ${thb(row.amount)}`} key={row.name} onClick={() => { setDrill(row.name); window.scrollTo(0, 0) }} style={{ '--breakdown-color': row.color } as CSSProperties} type="button">
-        <span className="row-mark">{grouping === 'category' && iconFor(row.name) ? <CategoryIcon iconUrl={iconFor(row.name)} /> : <i className="swatch" />}</span>
+        <span className="row-mark">{grouping === 'category' && iconFor(row.name) ? <CategoryIcon iconUrl={iconFor(row.name)} /> : grouping === 'category' && row.name === 'Uncategorized' ? <Icon name="note" /> : <i className="swatch" />}</span>
         <span className="row-copy"><strong>{label(row.name)}</strong><small>{row.count} {row.count === 1 ? 'entry' : 'entries'} · {breakdownTotal ? Math.round(row.amount / breakdownTotal * 100) : 0}%</small></span>
         <span className="row-amount"><b>{thb(row.amount)}</b></span>
         <span aria-hidden="true" className="bar"><span style={{ width: `${total ? row.amount / total * 100 : 0}%` }} /></span>

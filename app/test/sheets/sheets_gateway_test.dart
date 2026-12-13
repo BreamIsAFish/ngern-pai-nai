@@ -1,26 +1,90 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
+import 'package:ngern_pai_nai/auth/google_auth_service.dart';
 import 'package:ngern_pai_nai/sheets/sheets_gateway.dart';
+import 'package:ngern_pai_nai/storage/spreadsheet_store.dart';
+import 'package:ngern_pai_nai/transactions/transaction.dart';
 
 void main() {
   test('uses the expected name when finding or creating the spreadsheet', () {
     expect(SheetsGateway.spreadsheetName, 'NgernPaiNai_data');
   });
 
-  test('refuses clearing unless active name exactly matches configured TEST name', () {
-    expect(() => SheetsGateway.requireTestSpreadsheet('NgernPaiNai_data', 'NgernPaiNai_data'), throwsStateError);
-    expect(() => SheetsGateway.requireTestSpreadsheet('NgernPaiNai_data TEST', 'NgernPaiNai_data'), throwsStateError);
-    expect(() => SheetsGateway.requireTestSpreadsheet('NgernPaiNai_data TEST', 'NgernPaiNai_data TEST'), returnsNormally);
-  });
+  test(
+    'rejects receipt writes without an explicitly selected account and holding',
+    () {
+      final gateway = SheetsGateway(
+        auth: GoogleAuthService(),
+        store: SpreadsheetStore(),
+      );
+      final input = TransactionInput(
+        date: '2026-12-12',
+        time: '05:00:00',
+        type: TransactionType.expense,
+        category: null,
+        tag: null,
+        amount: 25,
+        note: '',
+        destination: 'Shop',
+        source: TransactionSource.receiptAi,
+      );
+      expect(
+        () => gateway.createReceiptTransaction(input),
+        throwsFormatException,
+      );
+    },
+  );
 
-  test('plans clearing data rows while keeping headers and category and tag tabs', () {
-    expect(SheetsGateway.testDataClearRanges([
-      'Transactions_2026_11', 'Transactions_2026_12', 'Accounts', 'Holdings', 'Prices', 'Categories', 'Tags',
-    ]), [
-      "'Transactions_2026_11'!A2:ZZ", "'Transactions_2026_12'!A2:ZZ",
-      "'Accounts'!A2:ZZ", "'Holdings'!A2:ZZ", "'Prices'!A2:ZZ",
-    ]);
-  });
+  test(
+    'refuses clearing unless active name exactly matches configured TEST name',
+    () {
+      expect(
+        () => SheetsGateway.requireTestSpreadsheet(
+          'NgernPaiNai_data',
+          'NgernPaiNai_data',
+        ),
+        throwsStateError,
+      );
+      expect(
+        () => SheetsGateway.requireTestSpreadsheet(
+          'NgernPaiNai_data TEST',
+          'NgernPaiNai_data',
+        ),
+        throwsStateError,
+      );
+      expect(
+        () => SheetsGateway.requireTestSpreadsheet(
+          'NgernPaiNai_data TEST',
+          'NgernPaiNai_data TEST',
+        ),
+        returnsNormally,
+      );
+    },
+  );
+
+  test(
+    'plans clearing data rows while keeping headers and category and tag tabs',
+    () {
+      expect(
+        SheetsGateway.testDataClearRanges([
+          'Transactions_2026_11',
+          'Transactions_2026_12',
+          'Accounts',
+          'Holdings',
+          'Prices',
+          'Categories',
+          'Tags',
+        ]),
+        [
+          "'Transactions_2026_11'!A2:ZZ",
+          "'Transactions_2026_12'!A2:ZZ",
+          "'Accounts'!A2:ZZ",
+          "'Holdings'!A2:ZZ",
+          "'Prices'!A2:ZZ",
+        ],
+      );
+    },
+  );
 
   test('builds the user-facing Google Sheets URL', () {
     expect(
@@ -41,7 +105,7 @@ void main() {
         'Transactions_2026_01',
         'Transactions_2026_02',
       ]),
-      ["'Transactions_2026_01'!A:V", "'Transactions_2026_02'!A:V"],
+      ["'Transactions_2026_01'!A:U", "'Transactions_2026_02'!A:U"],
     );
   });
 
@@ -87,13 +151,10 @@ void main() {
   test('stops after three retries and reports a rate-limit failure', () async {
     var calls = 0;
     await expectLater(
-      SheetsGateway.retryRead(
-        () async {
-          calls++;
-          throw Exception('429 Quota exceeded');
-        },
-        wait: (_) async {},
-      ),
+      SheetsGateway.retryRead(() async {
+        calls++;
+        throw Exception('429 Quota exceeded');
+      }, wait: (_) async {}),
       throwsA(isA<SheetRateLimited>()),
     );
     expect(calls, 4);

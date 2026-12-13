@@ -101,7 +101,11 @@ test('imports a raw MeowJot CSV from the Profile menu in one flow', async ({ pag
   await page.getByRole('button', { name: /Import from MeowJot/ }).click()
   await expect(page.getByRole('heading', { name: 'Import from MeowJot' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Choose CSV and import' }).click()
+  const importButton = page.getByRole('button', { name: 'Choose CSV and import' })
+  await expect(importButton).toBeDisabled()
+  await page.getByLabel('Save to account').selectOption('kbank')
+  await page.getByLabel('Save to holding').selectOption('kbank-cash-thb')
+  await importButton.click()
 
   await expect(page.getByText('meowjot-export.csv')).toBeVisible()
   await expect(page.getByText('462', { exact: true })).toBeVisible()
@@ -281,7 +285,7 @@ test('uses each category breakdown color in the pie chart', async ({ page }) => 
   await expect(page.getByRole('button', { name: 'Select month, Nov 2026' })).toBeVisible()
 
   const rows = page.locator('.breakdown > button')
-  // Two expense categories plus the uncategorized money moved out of the spending accounts.
+  // Two expense categories plus moved-out spending now included in Uncategorized.
   await expect(rows).toHaveCount(3)
   await expect(rows.filter({ hasText: 'Uncategorized' })).toHaveCount(1)
 

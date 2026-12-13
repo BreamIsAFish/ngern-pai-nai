@@ -35,6 +35,8 @@ class ReceiptImportService {
   Future<Map<String, dynamic>> process({
     required String batchId,
     required String imageId,
+    required String accountId,
+    required String holdingId,
   }) async {
     try {
       final image = images.requireImage(batchId: batchId, imageId: imageId);
@@ -54,9 +56,43 @@ class ReceiptImportService {
         return const ReceiptImportOutcome.cancelled().toJson();
       }
       final prepared = prepareReceiptTransaction(extraction: extraction);
-      final result = await sheets.createReceiptTransaction(
-        prepared.transaction,
+      final holding = (await sheets.listHoldings())
+          .where(
+            (item) =>
+                item['holding_id'] == holdingId &&
+                item['account_id'] == accountId &&
+                item['archived'] != 'TRUE',
+          )
+          .firstOrNull;
+      if (holding == null) {
+        throw const FormatException(
+          'Choose an active holding for this account.',
+        );
+      }
+      final original = prepared.transaction;
+      final input = TransactionInput(
+        date: original.date,
+        time: original.time,
+        type: original.type,
+        category: original.category,
+        tag: original.tag,
+        amount: original.amount,
+        note: original.note,
+        destination: original.destination,
+        transactionNumber: original.transactionNumber,
+        source: original.source,
+        dateInferred: original.dateInferred,
+        groupId: original.groupId,
+        direction: 'REMOVE',
+        accountId: accountId,
+        holdingId: holdingId,
+        qty: original.amount,
+        unitPrice: 1,
+        priceCurrency: holding['price_currency'],
+        evidenceUrl: original.evidenceUrl,
+        merchant: original.destination,
       );
+      final result = await sheets.createReceiptTransaction(input);
       await images.removeImage(batchId: batchId, imageId: imageId);
       final duplicate = result.duplicate;
       if (duplicate != null) {

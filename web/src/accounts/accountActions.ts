@@ -14,7 +14,7 @@ export async function createAccount(input: NewAccount, accounts: Account[]): Pro
 export type HoldingInput = Omit<Holding, 'holdingId'>
 
 export function holdingIdFor(input: HoldingInput, holdings: Holding[]): string {
-  const base = `${input.accountId ?? 'x'}-${input.symbol.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'holding'}`
+  const base = `${input.accountId ?? 'x'}-${input.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'holding'}`
   let id = base
   for (let suffix = 2; holdings.some(holding => holding.holdingId === id); suffix++) id = `${base}-${suffix}`
   return id

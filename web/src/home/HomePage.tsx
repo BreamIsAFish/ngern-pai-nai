@@ -54,7 +54,7 @@ export default function HomePage({ data, categories, month, selected, readOnly, 
       ...active.map(account => {
         const figures = cardFigures(account.accountId, month, today, pricing)
         const currency = account.baseCurrency.toUpperCase()
-        const foreignCash = currency === 'THB' ? undefined : data.holdings.filter(holding => holding.accountId === account.accountId && holding.assetClass === 'cash' && holding.priceCurrency.toUpperCase() === currency)
+        const foreignCash = currency === account.baseCurrency.toUpperCase() ? undefined : data.holdings.filter(holding => holding.accountId === account.accountId && holding.priceCurrency.toUpperCase() === currency)
           .reduce((sum, holding) => sum + (qty[holding.holdingId] ?? 0), 0)
         return { id: account.accountId, name: account.name, ...figures, foreign: foreignCash === undefined ? undefined : { amount: foreignCash, currency } }
       }),

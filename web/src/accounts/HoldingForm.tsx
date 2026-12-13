@@ -35,11 +35,9 @@ export default function HoldingForm({ accounts, holding, accountId, busy, level 
     if (errors.name || errors.account) return
     onSave({
       accountId: holding?.accountId ?? account,
-      symbol: holding ? (holding.symbol === holding.name ? trimmedName : holding.symbol) : trimmedName,
       name: trimmedName,
       unit: unit.trim(),
       priceCurrency: currency,
-      assetClass: holding?.assetClass ?? '',
       archived: holding?.archived ?? false,
       trackProfit: track,
     })

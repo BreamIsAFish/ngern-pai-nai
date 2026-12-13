@@ -29,13 +29,13 @@ export const sampleAccounts: Omit<Account, 'order'>[] = [
 ]
 
 export const sampleHoldings: Holding[] = [
-  { holdingId: 'kbank-cash-thb', accountId: 'kbank', symbol: 'THB', name: 'Cash', unit: '', priceCurrency: 'THB', assetClass: 'cash', archived: false, trackProfit: false },
-  { holdingId: 'truemoney-cash-thb', accountId: 'truemoney', symbol: 'THB', name: 'Cash', unit: '', priceCurrency: 'THB', assetClass: 'cash', archived: false, trackProfit: false },
-  { holdingId: 'cash-cash-thb', accountId: 'cash', symbol: 'THB', name: 'Cash', unit: '', priceCurrency: 'THB', assetClass: 'cash', archived: false, trackProfit: false },
-  { holdingId: 'dime-cash-usd', accountId: 'dime', symbol: 'USD', name: 'USD cash', unit: '', priceCurrency: 'USD', assetClass: 'cash', archived: false, trackProfit: true },
-  { holdingId: 'dime-nvda', accountId: 'dime', symbol: 'NVDA', name: 'NVDA', unit: 'share', priceCurrency: 'USD', assetClass: 'us_stock', archived: false, trackProfit: true },
-  { holdingId: 'dime-voo', accountId: 'dime', symbol: 'VOO', name: 'VOO', unit: 'share', priceCurrency: 'USD', assetClass: 'us_stock', archived: false, trackProfit: true },
-  { holdingId: 'gold-bar', accountId: 'gold', symbol: 'GOLD', name: 'GOLD', unit: 'baht-weight', priceCurrency: 'THB', assetClass: 'gold', archived: false, trackProfit: true },
+  { holdingId: 'kbank-cash-thb', accountId: 'kbank', name: 'Cash', unit: '', priceCurrency: 'THB', archived: false, trackProfit: false },
+  { holdingId: 'truemoney-cash-thb', accountId: 'truemoney', name: 'Cash', unit: '', priceCurrency: 'THB', archived: false, trackProfit: false },
+  { holdingId: 'cash-cash-thb', accountId: 'cash', name: 'Cash', unit: '', priceCurrency: 'THB', archived: false, trackProfit: false },
+  { holdingId: 'dime-cash-usd', accountId: 'dime', name: 'USD cash', unit: '', priceCurrency: 'USD', archived: false, trackProfit: true },
+  { holdingId: 'dime-nvda', accountId: 'dime', name: 'NVDA', unit: 'share', priceCurrency: 'USD', archived: false, trackProfit: true },
+  { holdingId: 'dime-voo', accountId: 'dime', name: 'VOO', unit: 'share', priceCurrency: 'USD', archived: false, trackProfit: true },
+  { holdingId: 'gold-bar', accountId: 'gold', name: 'GOLD', unit: 'baht-weight', priceCurrency: 'THB', archived: false, trackProfit: true },
 ]
 
 export const samplePrices: Price[] = [

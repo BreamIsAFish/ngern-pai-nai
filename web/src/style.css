@@ -489,6 +489,11 @@ a { color: inherit; }
 .meowjot-import-result dd { font-size: 20px; font-weight: 800; margin: 3px 0 0; }
 .meowjot-import-action { margin: 0 18px; width: calc(100% - 36px); }
 .meowjot-import-note { font-size: 11px; margin: 12px 25px 0; text-align: center; }
+.upload-destination { display: grid; gap: 10px; margin: 0 18px 18px; }
+.upload-destination h2 { font-size: 16px; margin: 0; }
+.upload-destination p { color: var(--muted); line-height: 1.45; margin: 0; }
+.upload-destination label { color: var(--muted); display: flex; flex-direction: column; font-size: 13px; font-weight: 700; gap: 5px; }
+.upload-destination select { background: var(--bg); border: 1px solid var(--edge); border-radius: 12px; min-height: 44px; padding: 8px 10px; }
 
 /* Receipt scanning */
 .receipt-source-dialog { padding: 8px 16px max(24px, env(safe-area-inset-bottom)); }

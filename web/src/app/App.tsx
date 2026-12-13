@@ -51,7 +51,8 @@ export default function App() {
   const [month, setMonth] = useState(localDateValue().slice(0, 7))
   const [selected, setSelectedState] = useState(() => localStorage.getItem('selected-account') ?? 'all')
   const [screen, setScreen] = useState<Screen>(initialScreen)
-  const [accountsReturnTo, setAccountsReturnTo] = useState<'home' | 'profile'>('profile')
+  const [accountsReturnTo, setAccountsReturnTo] = useState<Screen>('profile')
+  const [accountSetup, setAccountSetup] = useState<{ kind: 'account' | 'holding'; accountId?: string }>()
   const [accountEditId, setAccountEditId] = useState<string>()
   const [entry, setEntry] = useState<Entry | undefined>(visualState?.startsWith('add-') && visualState !== 'add-tag' ? {} : undefined)
   const [busy, setBusy] = useState(false)
@@ -260,10 +261,10 @@ export default function App() {
     finally { setBusy(false) }
   }
 
-  const importMeowJot = async () => {
+  const importMeowJot = async (accountId: string, holdingId: string, priceCurrency: string) => {
     setBusy(true); setError(undefined)
     try {
-      const result = await bridge.request('imports.meowjot', {})
+      const result = await bridge.request('imports.meowjot', { accountId, holdingId, priceCurrency })
       setMeowJotImportResult(result)
       if (!result.cancelled) await reloadLedger()
     } catch (caught) { setError(caught, 'Could not import the MeowJot CSV.') }
@@ -272,7 +273,7 @@ export default function App() {
 
   const rollbackSchema = async () => {
     setBusy(true); setError(undefined)
-    try { await rollbackTo(3, true); await load({ skipMigrations: true }) }
+    try { await rollbackTo(((status?.sheetSchemaVersion ?? 4) - 1), true); await load({ skipMigrations: true }) }
     catch (caught) { setError(caught, 'Could not roll back the sheet.') }
     finally { setBusy(false) }
   }
@@ -317,6 +318,11 @@ export default function App() {
   const readOnly = status.readOnly
   const common = { busy, setError, setNotice }
   const scanReceipt = () => { if (!readOnly) setReceiptSourceOpen(true) }
+  const openAccountSetup = (kind: 'account' | 'holding', accountId?: string) => {
+    setAccountsReturnTo(screen)
+    setAccountSetup({ kind, accountId })
+    setScreen('accounts')
+  }
   return (
     <div className={`phone-canvas screen-${screen}`} data-visual-ready="true">
       {status.spreadsheetName && status.spreadsheetName !== 'NgernPaiNai_data' && <div className="test-sheet-badge" role="status">TEST DATA: {status.spreadsheetName}</div>}
@@ -325,16 +331,16 @@ export default function App() {
       {screen === 'home' && <HomePage categories={categories} data={data} loading={syncing} month={month} monthPickerOpenInitially={visualState === 'home-month-picker'} readOnly={readOnly} selected={selected}
         onAdd={openAdd} onAddAccount={() => { if (!readOnly) { setAccountEditId(undefined); setAccountsReturnTo('home'); setScreen('accounts') } }} onEditAccount={id => { if (!readOnly) { setAccountEditId(id); setAccountsReturnTo('home'); setScreen('accounts') } }} onMonthChange={changeMonth} onOpenGroup={openGroup} onOpenProfile={() => setScreen('profile')} onOpenSearch={() => setScreen('search')} onOpenSummary={() => setScreen('summary')} onSavePrices={savePrices} onScanReceipt={scanReceipt} onSelect={setSelected} />}
       {screen === 'profile' && <SettingsPage aiStatus={aiStatus} busy={busy} status={status} onAdd={openAdd} onDisconnect={() => void disconnect()} onHome={() => setScreen('home')} onImportMeowJot={() => { if (readOnly) return; setMeowJotImportResult(undefined); setScreen('meowjot-import') }} onLoadSampleData={() => void loadSampleData()} onClearTestData={() => void clearTestData()} onManageAccounts={() => { setAccountsReturnTo('profile'); setScreen('accounts') }} onManageAi={() => void manageAi()} onManageCategories={() => { if (!readOnly) setScreen('categories') }} onManageSheet={() => setScreen('sheet')} onManageTags={() => { if (!readOnly) { setTagManagerAdding(false); setScreen('tags') } }} onRollback={() => { if (!readOnly) void rollbackSchema() }} onScanReceipt={scanReceipt} onSummary={() => setScreen('summary')} />}
-      {screen === 'accounts' && <AccountsManager accounts={data.accounts} holdings={data.holdings} groups={data.groups} initialEditAccountId={accountEditId} readOnly={readOnly} onBack={() => { setAccountEditId(undefined); setScreen(accountsReturnTo) }} onChanged={reloadLedgerTables} onError={setError} onNotice={setNotice} />}
+      {screen === 'accounts' && <AccountsManager accounts={data.accounts} holdings={data.holdings} groups={data.groups} initialCreate={accountSetup?.kind} initialHoldingAccountId={accountSetup?.accountId} initialEditAccountId={accountEditId} readOnly={readOnly} onBack={() => { setAccountEditId(undefined); setAccountSetup(undefined); setScreen(accountsReturnTo) }} onChanged={reloadLedgerTables} onError={setError} onNotice={setNotice} />}
       {screen === 'sheet' && <GoogleSheetPage onBack={() => setScreen('profile')} onRefresh={() => void refreshSheetAccount()} refreshing={refreshing} status={status} />}
-      {screen === 'meowjot-import' && <MeowJotImportPage busy={busy} onBack={() => setScreen('profile')} onImport={() => void importMeowJot()} result={meowJotImportResult} />}
+      {screen === 'meowjot-import' && <MeowJotImportPage accounts={data.accounts} holdings={data.holdings} busy={busy} onBack={() => setScreen('profile')} onImportTo={(accountId, holdingId, currency) => void importMeowJot(accountId, holdingId, currency)} onCreateAccount={() => openAccountSetup('account')} onCreateHolding={accountId => openAccountSetup('holding', accountId)} result={meowJotImportResult} />}
       {screen === 'summary' && <SummaryPage categories={categories} data={data} latestMonth={localDateValue().slice(0, 7)} loading={syncing} month={month} monthPickerOpenInitially={visualState === 'summary-month-picker'} readOnly={readOnly} onAdd={openAdd} onBack={() => setScreen('home')} onChangeMonth={changeMonth} onOpenGroup={openGroup} onOpenProfile={() => setScreen('profile')} onScanReceipt={scanReceipt} />}
       {screen === 'search' && <SearchPage categories={categories} fetchTransactions={async (utcMonths) => (await bridge.request('transactions.list', { utcMonths })).transactions.map(mapTransaction)} onBack={() => setScreen('home')} onEdit={openTransaction} visualKeyboard={visualState === 'search'} />}
       {screen === 'categories' && <CategoryManager {...common} categories={categories} initialType={visualState === 'categories-income' ? 'income' : 'expense'} onBack={() => setScreen('profile')} onChange={setCategories} />}
       {screen === 'tags' && <TagManager {...common} initialAdding={tagManagerAdding || visualState === 'add-tag'} onBack={() => { setTagManagerAdding(false); setScreen('profile') }} onChange={setTags} tags={tags} visualKeyboard={visualState === 'add-tag'} />}
       {receiptSourceOpen && <ReceiptSourceDialog onCancel={() => setReceiptSourceOpen(false)} onSelect={(source) => void selectReceiptSource(source)} />}
       {privacyAsk && <ConfirmDialog confirmLabel="ดำเนินการต่อ" message={`รูปใบเสร็จจะถูกส่งไปยัง ${privacyAsk.provider} เพื่ออ่านข้อมูล รูปจะไม่ถูกเก็บหลังประมวลผล`} title="ส่งรูปใบเสร็จให้ AI อ่าน?" onCancel={() => setPrivacyAsk(undefined)} onConfirm={() => void acceptPrivacy()} />}
-      {receiptSelection && <ReceiptImportModal onClose={() => { setReceiptSelection(undefined); void reloadLedger() }} onEdit={(transaction) => openTransaction(transaction)} selection={receiptSelection} />}
+      {receiptSelection && screen !== 'accounts' && <ReceiptImportModal accounts={data.accounts} holdings={data.holdings} onCreateAccount={() => openAccountSetup('account')} onCreateHolding={accountId => openAccountSetup('holding', accountId)} onClose={() => { setReceiptSelection(undefined); void reloadLedger() }} onEdit={(transaction) => openTransaction(transaction)} selection={receiptSelection} />}
       {entry && !readOnly && <LedgerForm accounts={data.accounts} categories={categories} group={entry.group} holdings={data.holdings} pricing={data.pricing} selectedAccount={selected} tags={tags} onClose={() => setEntry(undefined)} onError={saveError} onHoldingCreated={holding => ledger.setHoldings(current => [...current, holding])} onSaved={entrySaved} />}
       {notice && <div className="toast notice" role="status"><span>{notice}</span><button aria-label="Dismiss" className="toast-dismiss" onClick={() => setNotice(undefined)} type="button">Dismiss</button></div>}
       {error && <ErrorToast error={error} onDismiss={() => setError(undefined)} />}

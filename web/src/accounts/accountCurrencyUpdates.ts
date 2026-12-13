@@ -1,6 +1,6 @@
 import type { Holding } from '../bridge/types'
 
-export const defaultTrackProfit = (assetClass: string, priceCurrency: string) => !(assetClass === 'cash' && priceCurrency.toUpperCase() === 'THB')
+export const defaultTrackProfit = (unit: string, priceCurrency: string, accountCurrency = 'THB') => !(unit.trim() === '' && priceCurrency.toUpperCase() === accountCurrency.toUpperCase())
 
 export interface HoldingCurrencyUpdate { holdingId: string; holding: Pick<Holding, 'priceCurrency'> & Partial<Pick<Holding, 'trackProfit'>> }
 
@@ -14,7 +14,7 @@ export function planAccountCurrencyUpdate(accountId: string, holdings: Holding[]
       holdingId: holding.holdingId,
       holding: {
         priceCurrency,
-        ...(holding.assetClass === 'cash' ? { trackProfit: defaultTrackProfit('cash', priceCurrency) } : {}),
+        ...(holding.unit === '' ? { trackProfit: defaultTrackProfit('', priceCurrency, currency) } : {}),
       },
     }))
 }

@@ -1,14 +1,24 @@
 import type { MeowJotImportResult } from '../bridge/types'
 import Icon from '../ui/Icon'
+import { useState } from 'react'
+import type { Account, Holding } from '../bridge/types'
+import AccountHoldingSelect from '../accounts/AccountHoldingSelect'
 
 interface Props {
   busy: boolean
   result?: MeowJotImportResult
   onBack(): void
-  onImport(): void
+  accounts: Account[]
+  holdings: Holding[]
+  onImportTo(accountId: string, holdingId: string, priceCurrency: string): void
+  onCreateAccount(): void
+  onCreateHolding(accountId: string): void
 }
 
-export default function MeowJotImportPage({ busy, result, onBack, onImport }: Props) {
+export default function MeowJotImportPage({ busy, result, onBack, accounts, holdings, onImportTo, onCreateAccount, onCreateHolding }: Props) {
+  const [accountId, setAccountId] = useState('')
+  const [holdingId, setHoldingId] = useState('')
+  const selectedHolding = holdings.find(holding => holding.holdingId === holdingId)
   return <main className="meowjot-import-page">
     <header className="settings-detail-header">
       <button aria-label="Back to Profile" disabled={busy} onClick={onBack} type="button"><Icon name="back" size={30} /></button>
@@ -31,6 +41,8 @@ export default function MeowJotImportPage({ busy, result, onBack, onImport }: Pr
       </ul>
     </section>
 
+    <AccountHoldingSelect accounts={accounts} holdings={holdings} accountId={accountId} holdingId={holdingId} onAccountChange={value => { setAccountId(value); setHoldingId('') }} onHoldingChange={setHoldingId} onCreateAccount={onCreateAccount} onCreateHolding={onCreateHolding} />
+
     {result && !result.cancelled && <section aria-live="polite" className="meowjot-import-result">
       <div><Icon name="sheet" size={25} /><span><strong>{result.fileName}</strong><small>{result.sourceRows} source rows</small></span></div>
       <dl>
@@ -40,7 +52,7 @@ export default function MeowJotImportPage({ busy, result, onBack, onImport }: Pr
       </dl>
     </section>}
 
-    <button className="button button-primary button-large meowjot-import-action" disabled={busy} onClick={onImport} type="button">
+    <button className="button button-primary button-large meowjot-import-action" disabled={busy || !accountId || !holdingId} onClick={() => selectedHolding && onImportTo(accountId, holdingId, selectedHolding.priceCurrency)} type="button">
       <Icon name="upload" />
       {busy ? 'Importing…' : result && !result.cancelled ? 'Choose another CSV' : 'Choose CSV and import'}
     </button>

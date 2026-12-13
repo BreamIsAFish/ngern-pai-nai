@@ -10,8 +10,8 @@ const ctx: DraftContext = { accounts, holdings: sampleHoldings, pricing, selecte
 const base = () => newDraft(ctx)
 
 describe('new entries', () => {
-  it.each(['', 'other'])('uses per-unit pricing for asset class %s', assetClass => {
-    expect(priceKind({ ...sampleHoldings[4], assetClass })).toBe('unit')
+  it('uses per-unit pricing for holdings with a unit', () => {
+    expect(priceKind({ ...sampleHoldings[4], unit: 'share' })).toBe('unit')
   })
 
   it.each(['', '0', '200', '12.3', '.5', '0.423729', '34.215'])('accepts the amount input %s', value => {
@@ -45,7 +45,7 @@ describe('new entries', () => {
   })
 
   it('suggests saved prices first, then one only when a cash or account currency matches', () => {
-    const unpricedUsd = { ...sampleHoldings[4], holdingId: 'unpriced-usd', accountId: 'kbank', priceCurrency: 'USD', assetClass: 'other' }
+  const unpricedUsd = { ...sampleHoldings[4], holdingId: 'unpriced-usd', accountId: 'kbank', priceCurrency: 'USD', unit: 'share' }
     const unpricedThb = { ...unpricedUsd, holdingId: 'unpriced-thb', priceCurrency: 'THB' }
     const savedUsd = { ...unpricedUsd, holdingId: 'saved-usd' }
     const withSavedPrice = { ...pricing, prices: [...pricing.prices, { date: '2026-12-05', holdingId: 'saved-usd', price: 12, priceCurrency: 'USD', source: 'manual' as const }] }
@@ -56,7 +56,7 @@ describe('new entries', () => {
   })
 
   it('suggests a saved target quote before deriving price from source value and target quantity', () => {
-    const target = { ...sampleHoldings[4], holdingId: 'target-no-quote', accountId: 'dime', priceCurrency: 'USD', assetClass: 'other' }
+  const target = { ...sampleHoldings[4], holdingId: 'target-no-quote', accountId: 'dime', priceCurrency: 'USD', unit: 'share' }
     const draft: LedgerDraft = {
       ...base(), mode: 'move', toQtyTouched: true,
       from: { accountId: 'dime', holdingId: 'dime-cash-usd', qty: '100', price: '1' },
@@ -68,7 +68,7 @@ describe('new entries', () => {
   })
 
   it('derives a USD target price from THB using the latest FX quote and preserves touched prices', () => {
-    const target = { ...sampleHoldings[4], holdingId: 'target-no-quote', accountId: 'kbank', priceCurrency: 'USD', assetClass: 'other' }
+  const target = { ...sampleHoldings[4], holdingId: 'target-no-quote', accountId: 'kbank', priceCurrency: 'USD', unit: 'share' }
     const draft: LedgerDraft = {
       ...base(), mode: 'move', toQtyTouched: true,
       from: { accountId: 'kbank', holdingId: 'kbank-cash-thb', qty: '3420', price: '1' },

@@ -42,11 +42,11 @@ describe('summary entries', () => {
       { name: 'Food', amount: 30, count: 2 }, { name: 'Uncategorized', amount: 30, count: 1 }, { name: 'Fees', amount: 2, count: 1 },
     ])
     expect(breakdown(totals.entries, 'tag')).toEqual([
-      { name: 'No tag', amount: 162, count: 5 }, { name: 'trip', amount: 50, count: 2 }, { name: 'food', amount: 40, count: 1 },
+      { name: 'No tag', amount: 162, count: 5 }, { name: 'trip', amount: 30, count: 2 }, { name: 'food', amount: 20, count: 1 },
     ])
   })
 
-  it('puts moved-out and moved-in entries into category and tag groups without adding them to spending totals', () => {
+  it('includes moved-out and moved-in entries in spending and income breakdowns', () => {
     const totals = summarizeRows(save([
       { id: 'moved-out', groupId: 'out', direction: 'REMOVE', accountId: 'kbank', holdingId: 'kbank-cash-thb', qty: 75, tag: 'trip' },
       { id: 'outside-add', groupId: 'out', direction: 'ADD', accountId: 'outside', holdingId: 'outside-cash', qty: 75 },
@@ -58,6 +58,8 @@ describe('summary entries', () => {
     ])
     expect(totals.movedOut).toBe(75)
     expect(totals.movedIn).toBe(40)
+    expect(totals.entries.filter(entry => entry.kind === 'expense').reduce((sum, entry) => sum + entry.amount, 0)).toBe(75)
+    expect(totals.entries.filter(entry => entry.kind === 'income').reduce((sum, entry) => sum + entry.amount, 0)).toBe(40)
     expect(breakdown(totals.entries.filter(entry => entry.kind === 'expense'), 'category')).toEqual([
       { name: 'Uncategorized', amount: 75, count: 1 },
     ])

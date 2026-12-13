@@ -15,7 +15,7 @@ export interface AppStatus {
 }
 
 export interface Account { accountId: string; name: string; baseCurrency: string; inDefaultBoundary: boolean; order: number; archived: boolean }
-export interface Holding { holdingId: string; accountId: string | null; symbol: string; name: string; unit: string; priceCurrency: string; assetClass: string; archived: boolean; trackProfit: boolean }
+export interface Holding { holdingId: string; accountId: string | null; name: string; unit: string; priceCurrency: string; archived: boolean; trackProfit: boolean }
 export interface Price { date: string; holdingId: string; price: number; priceCurrency: string; source: 'trade' | 'manual' }
 export interface WorkbookSnapshot { sheets: Record<string, string[][]> }
 
@@ -86,11 +86,11 @@ export interface BridgeOperations {
   'ai.openSettings': { payload: Record<string, never>; result: AiStatus }
   'receipts.acceptPrivacy': { payload: Record<string, never>; result: { accepted: boolean } }
   'receipts.pick': { payload: { source: 'camera' | 'gallery' }; result: ReceiptImageSelection }
-  'receipts.process': { payload: { batchId: string; imageId: string }; result: ReceiptProcessResult }
+  'receipts.process': { payload: { batchId: string; imageId: string; accountId: string; holdingId: string }; result: ReceiptProcessResult }
   'receipts.cancel': { payload: { batchId: string }; result: { cancelled: boolean } }
   'receipts.discard': { payload: { batchId: string }; result: { discarded: boolean } }
   'receipts.takeInterrupted': { payload: Record<string, never>; result: { completed: number } }
-  'imports.meowjot': { payload: Record<string, never>; result: MeowJotImportResult }
+  'imports.meowjot': { payload: { accountId: string; holdingId: string; priceCurrency: string }; result: MeowJotImportResult }
   'transactions.list': { payload: { utcMonths: string[]; force?: boolean }; result: { transactions: Transaction[]; skippedRows: number } }
   'transactions.create': { payload: { transaction: TransactionInput }; result: Transaction }
   'transactions.update': {

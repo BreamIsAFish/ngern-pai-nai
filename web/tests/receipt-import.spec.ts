@@ -6,12 +6,16 @@ test.beforeEach(async ({ page }) => {
   await page.addStyleTag({ content: '.vc-switch, #__vconsole { display: none !important; }' })
 })
 
-test('imports gallery receipts immediately and opens one for editing', async ({ page }) => {
+test('imports gallery receipts into a chosen holding and opens one for editing', async ({ page }) => {
   await page.getByRole('button', { name: 'Scan receipt' }).click()
   await expect(page.getByRole('dialog', { name: 'สแกนใบเสร็จ' })).toBeVisible()
   await page.getByRole('button', { name: /เลือกจากคลังรูปภาพ/ }).click()
 
   const results = page.getByRole('dialog', { name: 'ผลการสแกนใบเสร็จ' })
+  await expect(results.getByRole('button', { name: 'Save receipts' })).toBeDisabled()
+  await results.getByLabel('Save to account').selectOption('kbank')
+  await results.getByLabel('Save to holding').selectOption('kbank-cash-thb')
+  await results.getByRole('button', { name: 'Save receipts' }).click()
   await expect(results.getByText('เพิ่มแล้ว', { exact: true })).toHaveCount(2)
   await expect(results.getByText(/เพิ่มแล้ว 2/)).toBeVisible()
 
@@ -30,6 +34,9 @@ test('shows imported uncategorized expenses in the summary', async ({ page }) =>
   await page.getByRole('button', { name: /เลือกจากคลังรูปภาพ/ }).click()
 
   const results = page.getByRole('dialog', { name: 'ผลการสแกนใบเสร็จ' })
+  await results.getByLabel('Save to account').selectOption('kbank')
+  await results.getByLabel('Save to holding').selectOption('kbank-cash-thb')
+  await results.getByRole('button', { name: 'Save receipts' }).click()
   await expect(results.getByText(/เพิ่มแล้ว 2/)).toBeVisible()
   await results.getByRole('button', { name: 'เสร็จสิ้น' }).click()
   await page.getByRole('button', { name: 'Summary' }).click()

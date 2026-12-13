@@ -41,7 +41,12 @@ void main() {
       ),
     );
 
-    final result = await service.process(batchId: 'batch', imageId: 'image');
+    final result = await service.process(
+      batchId: 'batch',
+      imageId: 'image',
+      accountId: 'acct',
+      holdingId: 'holding',
+    );
 
     expect(result['status'], 'failed');
     expect(result['message'], 'selected provider called');

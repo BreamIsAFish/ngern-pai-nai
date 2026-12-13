@@ -24,7 +24,16 @@ class MeowJotImportService {
   final DateTime Function()? now;
 
   /// Selects one raw MeowJot CSV, converts it, and imports all valid rows.
-  Future<MeowJotImportResult> pickAndImport() async {
+  Future<MeowJotImportResult> pickAndImport({
+    required String accountId,
+    required String holdingId,
+    required String priceCurrency,
+  }) async {
+    if (accountId.trim().isEmpty || holdingId.trim().isEmpty) {
+      throw const FormatException(
+        'Choose an account and holding before importing.',
+      );
+    }
     final file = await (filePicker ?? _pickCsvFile)();
     if (file == null) return const MeowJotImportResult.cancelled();
     final bytes = await file.readAsBytes();
@@ -43,7 +52,41 @@ class MeowJotImportService {
       rawData: rawData,
       importedAt: (now ?? DateTime.now)().toUtc(),
     );
-    final imported = await importTransactions(parsed.records);
+    final records = parsed.records
+        .map((record) {
+          final old = record.input;
+          final income = old.type == TransactionType.income;
+          final input = TransactionInput(
+            date: old.date,
+            time: old.time,
+            type: income ? TransactionType.income : TransactionType.expense,
+            category: old.type == TransactionType.transfer
+                ? null
+                : old.category,
+            tag: old.tag,
+            amount: old.amount,
+            note: old.note,
+            destination: old.destination,
+            transactionNumber: old.transactionNumber,
+            source: old.source,
+            dateInferred: old.dateInferred,
+            groupId: record.id,
+            direction: income ? 'ADD' : 'REMOVE',
+            accountId: accountId,
+            holdingId: holdingId,
+            qty: old.amount,
+            unitPrice: 1,
+            priceCurrency: priceCurrency,
+          );
+          return TransactionRecord(
+            id: record.id,
+            input: input,
+            createdAt: record.createdAt,
+            updatedAt: record.updatedAt,
+          );
+        })
+        .toList(growable: false);
+    final imported = await importTransactions(records);
     return MeowJotImportResult(
       fileName: file.name,
       sourceRows: parsed.sourceRows,

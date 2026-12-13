@@ -18,6 +18,8 @@ interface Props {
   groups: LedgerGroup[]
   readOnly?: boolean
   initialEditAccountId?: string
+  initialCreate?: 'account' | 'holding'
+  initialHoldingAccountId?: string
   onBack(): void
   onChanged(): Promise<void> | void
   onError: ReportError
@@ -28,10 +30,13 @@ type Editing = { kind: 'account'; account?: Account } | { kind: 'holding'; holdi
 type DeleteTarget = { kind: 'account'; id: string; name: string } | { kind: 'holding'; id: string; name: string }
 
 /** Settings → Accounts & holdings. Everything is edited in in-app sheets. */
-export default function AccountsManager({ accounts, holdings, groups, readOnly, initialEditAccountId, onBack, onChanged, onError, onNotice }: Props) {
+export default function AccountsManager({ accounts, holdings, groups, readOnly, initialEditAccountId, initialCreate, initialHoldingAccountId, onBack, onChanged, onError, onNotice }: Props) {
   const [editing, setEditing] = useState<Editing | undefined>(() => {
     const account = accounts.find(item => item.accountId === initialEditAccountId)
-    return account ? { kind: 'account', account } : undefined
+    if (account) return { kind: 'account', account }
+    if (initialCreate === 'account') return { kind: 'account' }
+    if (initialCreate === 'holding') return { kind: 'holding', accountId: initialHoldingAccountId }
+    return undefined
   })
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>()
   const [busy, setBusy] = useState(false)

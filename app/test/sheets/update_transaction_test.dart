@@ -26,6 +26,8 @@ TransactionInput _input(
   'transactionNumber': source == 'receipt_ai' ? 'TX-123' : null,
   'source': source,
   'dateInferred': false,
+  'accountId': 'kbank',
+  'holdingId': 'kbank-cash-thb',
 });
 
 TransactionRecord _record(String id, TransactionInput input) =>
@@ -38,26 +40,25 @@ TransactionRecord _record(String id, TransactionInput input) =>
 
 List<Object?> _groupRow(String id, String groupId) => [
   id,
+  groupId,
   '2026-12-12',
   '05:00:00',
-  'expense',
-  'Food',
-  '',
-  10,
-  'Lunch',
-  '',
-  '',
-  'manual',
-  false,
-  '',
-  '',
-  groupId,
   'REMOVE',
   'kbank',
   'kbank-cash-thb',
   10,
   1,
   'THB',
+  'Food',
+  '',
+  'Lunch',
+  '',
+  '',
+  '',
+  '',
+  'manual',
+  false,
+  '',
   '',
 ];
 
@@ -126,11 +127,9 @@ void main() {
         await gateway.createHolding({
           'holdingId': entry.$1,
           'accountId': 'dime',
-          'symbol': entry.$2,
           'name': entry.$3,
           'unit': entry.$1 == 'nvda' ? 'share' : '',
           'priceCurrency': 'USD',
-          'assetClass': entry.$1 == 'nvda' ? 'us_stock' : 'cash',
           'archived': false,
           'trackProfit': true,
         });
@@ -143,10 +142,10 @@ void main() {
         'nvda',
         'usd-cash',
       ]);
-      expect(transport.tabs['Holdings']!.first[3], 'NVDA');
-      expect(transport.tabs['Holdings']!.first[4], 'shares');
-      expect(transport.tabs['Holdings']!.last[3], 'USD cash');
-      expect(transport.tabs['Holdings']!.last[4], '');
+      expect(transport.tabs['Holdings']!.first[2], 'NVDA');
+      expect(transport.tabs['Holdings']!.first[3], 'shares');
+      expect(transport.tabs['Holdings']!.last[2], 'USD cash');
+      expect(transport.tabs['Holdings']!.last[3], '');
     },
   );
 
@@ -181,13 +180,24 @@ void main() {
             'qty': 120.5,
             'unitPrice': 1,
             'priceCurrency': 'THB',
+            'merchant': 'Savings',
           });
           expect(
-            [row[3], row[4], row[5], row[8], row[9], row[10], row[11]],
             [
-              'transfer',
+              row[4],
+              row[10],
+              row[11],
+              row[12],
+              row[14],
+              row[15],
+              row[17],
+              row[18],
+            ],
+            [
+              'REMOVE',
               'Transfer',
               '',
+              'Lunch',
               'Savings',
               source == 'receipt_ai' ? 'TX-123' : '',
               source,
@@ -471,31 +481,25 @@ class _SheetTransport {
       if (request.method == 'GET') {
         readCalls++;
         response = {
-          'values': range.endsWith('A1:I1')
+          'values': range.endsWith('A1:G1')
               ? [SheetsGateway.holdingHeaders]
-              : range.endsWith('A2:I')
+              : range.endsWith('A2:G')
               ? tabs[title]!
-              : range.endsWith('A:I')
+              : range.endsWith('A:G')
               ? [SheetsGateway.holdingHeaders, ...tabs[title]!]
-              : range.endsWith('A1:N1')
-              ? [SheetsGateway.legacyTransactionHeaders]
-              : range.endsWith('O1:V1')
-              ? [SheetsGateway.transactionHeaders.skip(14).toList()]
-              : range.endsWith('A:V')
+              : range.endsWith('A1:U1')
+              ? [SheetsGateway.transactionHeaders]
+              : range.endsWith('A:U')
               ? [SheetsGateway.transactionHeaders, ...tabs[title]!]
               : tabs[title]!,
         };
       } else if (path.endsWith(':append')) {
         tabs[title]!.add(List<Object?>.from(body['values'][0]));
         mutations.add('append $title');
-      } else if (range.endsWith('A1:N1') || range.endsWith('A1:V1')) {
-        expect(body['values'], [
-          range.endsWith('A1:V1')
-              ? SheetsGateway.transactionHeaders
-              : SheetsGateway.legacyTransactionHeaders,
-        ]);
+      } else if (range.endsWith('A1:U1')) {
+        expect(body['values'], [SheetsGateway.transactionHeaders]);
         mutations.add('header $title');
-      } else if (RegExp(r'!A\d+:I\d+').hasMatch(range)) {
+      } else if (RegExp(r'!A\d+:[A-Z]+').hasMatch(range)) {
         final rowNumber = int.parse(
           RegExp(r'!A(\d+)').firstMatch(range)!.group(1)!,
         );
@@ -504,7 +508,7 @@ class _SheetTransport {
       } else {
         final rowNumber =
             int.tryParse(
-              RegExp(r'!A(\d+):V').firstMatch(range)?.group(1) ?? '',
+              RegExp(r'!A(\d+):U').firstMatch(range)?.group(1) ?? '',
             ) ??
             (throw StateError('Unexpected values update: $range'));
         tabs[title]![rowNumber - 2] = List<Object?>.from(body['values'][0]);

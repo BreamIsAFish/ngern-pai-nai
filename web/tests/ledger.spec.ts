@@ -404,8 +404,9 @@ test('the Summary boundary counts transfers only when both accounts are included
   await page.getByRole('button', { name: 'Summary' }).click()
   await page.getByRole('button', { name: 'Previous month' }).click()
 
-  await expect(page.getByRole('img', { name: 'expense total ฿560' })).toBeVisible()
-  await expect(page.locator('.summary-lines')).toContainText('Moved out of counted accounts ฿6,005')
+  await expect(page.getByRole('img', { name: 'expense total ฿6,565' })).toBeVisible()
+  await expect(page.locator('.summary-lines')).not.toContainText('Moved out of counted accounts')
+  await expect(page.locator('.summary-lines')).toContainText('transfers not counted')
 
   await page.locator('.boundary-toggle').click()
   await page.getByRole('switch', { name: 'Count Dime' }).check()

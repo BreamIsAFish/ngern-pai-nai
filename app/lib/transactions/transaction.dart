@@ -54,6 +54,8 @@ class TransactionInput {
     this.unitPrice,
     this.priceCurrency,
     this.evidenceUrl,
+    this.costLabel,
+    this.merchant,
   });
 
   factory TransactionInput.fromJson(Map<String, dynamic> json) {
@@ -109,6 +111,8 @@ class TransactionInput {
       unitPrice: (json['unitPrice'] as num?)?.toDouble(),
       priceCurrency: _nullableString(json['priceCurrency']),
       evidenceUrl: _nullableString(json['evidenceUrl']),
+      costLabel: _nullableString(json['costLabel']),
+      merchant: _nullableString(json['merchant']),
     );
   }
 
@@ -131,6 +135,8 @@ class TransactionInput {
   final double? unitPrice;
   final String? priceCurrency;
   final String? evidenceUrl;
+  final String? costLabel;
+  final String? merchant;
 
   DateTime get utcDateTime => DateTime.parse('${date}T${time}Z').toUtc();
 
@@ -156,6 +162,8 @@ class TransactionInput {
     if (unitPrice != null) 'unitPrice': unitPrice,
     if (priceCurrency != null) 'priceCurrency': priceCurrency,
     if (evidenceUrl != null) 'evidenceUrl': evidenceUrl,
+    if (costLabel != null) 'costLabel': costLabel,
+    if (merchant != null) 'merchant': merchant,
   };
 }
 
@@ -168,32 +176,42 @@ class TransactionRecord {
   });
 
   factory TransactionRecord.fromSheetRow(List<Object?> row) {
-    if (row.length < 14) throw const FormatException('Incomplete sheet row.');
+    if (row.length < 21) throw const FormatException('Incomplete sheet row.');
+    final direction = row[4].toString();
+    final category = row[10].toString();
+    final qty = double.tryParse(row[7].toString()) ?? 0;
+    final unitPrice = double.tryParse(row[8].toString()) ?? 0;
     return TransactionRecord(
       id: row[0].toString(),
       input: TransactionInput.fromJson({
-        'date': row[1].toString(),
-        'time': row[2].toString(),
-        'type': row[3].toString(),
-        'category': row[4].toString(),
-        'tag': row[5],
-        'amount': double.tryParse(row[6].toString()),
-        'note': row[7].toString(),
-        'destination': row[8],
-        'transactionNumber': row[9],
-        'source': row[10].toString(),
-        'dateInferred': _sheetBoolean(row[11]),
-        if (row.length > 14) 'groupId': row[14],
-        if (row.length > 15) 'direction': row[15],
-        if (row.length > 16) 'accountId': row[16],
-        if (row.length > 17) 'holdingId': row[17],
-        if (row.length > 18) 'qty': double.tryParse(row[18].toString()),
-        if (row.length > 19) 'unitPrice': double.tryParse(row[19].toString()),
-        if (row.length > 20) 'priceCurrency': row[20],
-        if (row.length > 21) 'evidenceUrl': row[21],
+        'date': row[2].toString(),
+        'time': row[3].toString(),
+        'type': category == 'Transfer'
+            ? 'transfer'
+            : direction == 'ADD'
+            ? 'income'
+            : 'expense',
+        'category': category,
+        'tag': row[11],
+        'amount': qty * unitPrice,
+        'note': row[12].toString(),
+        'destination': row[14],
+        'costLabel': row[13],
+        'merchant': row[14],
+        'transactionNumber': row[15],
+        'evidenceUrl': row[16],
+        'source': row[17].toString(),
+        'dateInferred': _sheetBoolean(row[18]),
+        'groupId': row[1],
+        'direction': direction,
+        'accountId': row[5],
+        'holdingId': row[6],
+        'qty': qty,
+        'unitPrice': unitPrice,
+        'priceCurrency': row[9],
       }),
-      createdAt: DateTime.parse(row[12].toString()).toUtc(),
-      updatedAt: DateTime.parse(row[13].toString()).toUtc(),
+      createdAt: DateTime.parse(row[19].toString()).toUtc(),
+      updatedAt: DateTime.parse(row[20].toString()).toUtc(),
     );
   }
 
@@ -204,28 +222,27 @@ class TransactionRecord {
 
   List<Object?> toSheetRow() => [
     id,
+    input.groupId ?? id,
     input.date,
     input.time,
-    input.type.name,
+    input.direction ??
+        (input.type == TransactionType.income ? 'ADD' : 'REMOVE'),
+    input.accountId ?? '',
+    input.holdingId ?? '',
+    input.qty ?? input.amount,
+    input.unitPrice ?? 1,
+    input.priceCurrency ?? 'THB',
     input.category ?? '',
     input.tag ?? '',
-    input.amount,
     input.note,
-    input.destination ?? '',
+    input.costLabel ?? '',
+    input.merchant ?? input.destination ?? '',
     input.transactionNumber ?? '',
+    input.evidenceUrl ?? '',
     input.source.sheetValue,
     input.dateInferred,
     createdAt.toIso8601String(),
     updatedAt.toIso8601String(),
-    input.groupId ?? id,
-    input.direction ??
-        (input.type == TransactionType.income ? 'ADD' : 'REMOVE'),
-    input.accountId ?? 'kbank',
-    input.holdingId ?? 'kbank-cash-thb',
-    input.qty ?? input.amount,
-    input.unitPrice ?? 1,
-    input.priceCurrency ?? 'THB',
-    input.evidenceUrl ?? '',
   ];
 
   Map<String, dynamic> toJson() => {
@@ -235,8 +252,8 @@ class TransactionRecord {
     'direction':
         input.direction ??
         (input.type == TransactionType.income ? 'ADD' : 'REMOVE'),
-    'accountId': input.accountId ?? 'kbank',
-    'holdingId': input.holdingId ?? 'kbank-cash-thb',
+    'accountId': input.accountId ?? '',
+    'holdingId': input.holdingId ?? '',
     'qty': input.qty ?? input.amount,
     'unitPrice': input.unitPrice ?? 1,
     'priceCurrency': input.priceCurrency ?? 'THB',

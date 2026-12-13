@@ -86,9 +86,9 @@ export function defaultPrice(holdingId: string, date: string, holdings: Holding[
   const savedPrice = pricing.prices.filter(price => price.holdingId === holdingId && price.date <= date)
     .sort((a, b) => b.date.localeCompare(a.date))[0]
   if (savedPrice) return trim(savedPrice.price, 6)
-  const quote = holding?.assetClass === 'cash' ? undefined : quoteAt(holdingId, date, pricing)
+  const quote = holding?.unit === '' ? undefined : quoteAt(holdingId, date, pricing)
   if (quote) return trim(quote.price, 6)
-  if (holding?.assetClass === 'cash') return '1'
+  if (holding?.unit === '') return '1'
   const account = accounts.find(item => item.accountId === holding?.accountId)
   return account && account.baseCurrency.toUpperCase() === holding?.priceCurrency.toUpperCase() ? '1' : ''
 }
@@ -121,7 +121,7 @@ export function linkToPrice(draft: LedgerDraft, holdings: Holding[], pricing: Pr
   const quote = pricing.prices.filter(price => price.holdingId === draft.to.holdingId && price.date <= draft.localDate)
     .sort((a, b) => b.date.localeCompare(a.date))[0]
   if (quote) return { ...draft, to: { ...draft.to, price: trim(quote.price, 6) } }
-  if (holding?.assetClass === 'cash') return { ...draft, to: { ...draft.to, price: '1' } }
+  if (holding?.unit === '') return { ...draft, to: { ...draft.to, price: '1' } }
   if (!(draft.toQtyTouched && num(draft.to.qty) > 0)) {
     const account = accounts.find(item => item.accountId === holding?.accountId)
     const fallback = account?.baseCurrency.toUpperCase() === holding?.priceCurrency.toUpperCase() ? '1' : ''
@@ -163,7 +163,7 @@ export function newDraft(ctx: DraftContext): LedgerDraft {
 
 function sideFromLeg(leg: LedgerLeg, ctx: DraftContext): SideDraft {
   const holding = byId(ctx.holdings, leg.holdingId)
-  const price = holding?.assetClass === 'cash' && holding.priceCurrency.toUpperCase() !== leg.priceCurrency.toUpperCase()
+  const price = holding?.unit === '' && holding.priceCurrency.toUpperCase() !== leg.priceCurrency.toUpperCase()
     ? '1'
     : trim(leg.unitPrice)
   return { accountId: leg.accountId, holdingId: leg.holdingId, qty: trim(leg.qty), price }
@@ -191,7 +191,7 @@ export function draftFromGroup(group: LedgerGroup, ctx: DraftContext): LedgerDra
     category: main.find(leg => leg.category)?.category ?? '',
     evidenceUrl: first.evidenceUrl ?? '',
     costs: group.legs.filter(leg => leg.cost).map(leg => ({ key: newKey(), amount: trim(leg.qty * leg.unitPrice), holdingId: leg.holdingId, category: leg.category ?? 'Fees', label: leg.costLabel })),
-    carry: { destination: first.destination, transactionNumber: first.transactionNumber, source: first.source, dateInferred: first.dateInferred },
+    carry: { destination: first.merchant ?? first.destination, transactionNumber: first.transactionNumber, source: first.source, dateInferred: first.dateInferred },
   }
 }
 
@@ -217,7 +217,7 @@ export function validateDraft(draft: LedgerDraft, holdings: Holding[], now = new
   const costErrors: Record<string, string> = {}
   const payer = draft.mode === 'add' ? draft.to : draft.from
   const payerHolding = byId(holdings, payer.holdingId)
-  const payerPrice = payerHolding?.assetClass === 'cash' ? 1 : num(payer.price)
+  const payerPrice = payerHolding?.unit === '' ? 1 : num(payer.price)
   const totalFees = draft.costs.reduce((sum, cost) => sum + num(cost.amount), 0)
   for (const cost of draft.costs) {
     if (!isValidAmountInput(cost.amount) || !(num(cost.amount) > 0)) costErrors[cost.key] = 'Enter an amount above 0'
@@ -249,7 +249,7 @@ export function buildLegs(draft: LedgerDraft, holdings: Holding[], _pricing: Pri
   const instant = new Date(`${draft.localDate}T${draft.localTime || '00:00'}:00`).toISOString()
   const shared = {
     date: instant.slice(0, 10), time: instant.slice(11, 19), note: draft.note.trim(), tag: draft.tag,
-    source: draft.carry.source, transactionNumber: draft.carry.transactionNumber, dateInferred: false,
+    source: draft.carry.source, transactionNumber: draft.carry.transactionNumber, dateInferred: draft.carry.dateInferred,
   }
   const category = draft.category || null
   const evidenceUrl = draft.evidenceUrl.trim() || null
@@ -262,7 +262,7 @@ export function buildLegs(draft: LedgerDraft, holdings: Holding[], _pricing: Pri
     const costSide = draft.mode === 'add' ? draft.to : draft.from
     const sideHolding = byId(holdings, costSide.holdingId)!
     const currency = sideHolding.priceCurrency.toUpperCase()
-    const unitPrice = sideHolding.assetClass === 'cash' ? 1 : num(costSide.price)
+    const unitPrice = sideHolding.unit === '' ? 1 : num(costSide.price)
     return {
       ...shared, direction: 'REMOVE' as const, accountId: sideHolding.accountId ?? '', holdingId: sideHolding.holdingId, qty: num(cost.amount) / unitPrice,
       unitPrice, priceCurrency: currency,
