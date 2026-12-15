@@ -18,14 +18,14 @@ const summarizeRows = (rows: Transaction[]) => {
 }
 
 describe('summary entries', () => {
-  it('groups categories, Uncategorized, tags, No tag, costs, transfers, and excludes adjustments', () => {
+  it('groups categories, Uncategorized, tags, No tag, fees folded into groups, transfers, and excludes adjustments', () => {
     const totals = summarizeRows(save([
       { id: 'food-trip', direction: 'REMOVE', qty: 10, category: 'Food', tag: 'trip' },
       { id: 'food-untagged', direction: 'REMOVE', qty: 20, category: 'Food' },
       { id: 'loose', direction: 'REMOVE', qty: 30 },
       { id: 'multi-tag', direction: 'REMOVE', qty: 40, category: 'Transport', tag: 'food, trip' },
-      { id: 'cost-main', groupId: 'cost-group', direction: 'REMOVE', qty: 50, category: 'Trade' },
-      { id: 'cost-fee', groupId: 'cost-group', direction: 'REMOVE', qty: 2, category: 'Fees', destination: 'cost:Commission' },
+      { id: 'cost-main', groupId: 'cost-group', direction: 'REMOVE', qty: 50, category: 'Fees' },
+      { id: 'cost-fee', groupId: 'cost-group', direction: 'REMOVE', qty: 2, category: 'Fees' },
       { id: 'transfer-out', groupId: 'move', direction: 'REMOVE', qty: 60 },
       { id: 'transfer-in', groupId: 'move', direction: 'ADD', accountId: 'truemoney', holdingId: 'truemoney-cash-thb', qty: 60 },
       { id: 'adjustment', direction: 'ADD', qty: 500, category: 'Adjustment' },
@@ -33,16 +33,16 @@ describe('summary entries', () => {
 
     expect(totals.entries.map(({ kind, category, amount }) => [kind, category, amount])).toEqual([
       ['expense', 'Food', 10], ['expense', 'Food', 20], ['expense', 'Uncategorized', 30], ['expense', 'Transport', 40],
-      ['expense', 'Fees', 2], ['expense', 'Trade', 50], ['transfer', 'Transfer', 60],
+      ['expense', 'Fees', 52], ['transfer', 'Transfer', 60],
     ])
     expect(totals.adjustments).toBe(500)
     expect(totals.movedOut).toBe(0)
     expect(breakdown(totals.entries, 'category')).toEqual([
-      { name: 'Transfer', amount: 60, count: 1 }, { name: 'Trade', amount: 50, count: 1 }, { name: 'Transport', amount: 40, count: 1 },
-      { name: 'Food', amount: 30, count: 2 }, { name: 'Uncategorized', amount: 30, count: 1 }, { name: 'Fees', amount: 2, count: 1 },
+      { name: 'Transfer', amount: 60, count: 1 }, { name: 'Fees', amount: 52, count: 1 }, { name: 'Transport', amount: 40, count: 1 },
+      { name: 'Food', amount: 30, count: 2 }, { name: 'Uncategorized', amount: 30, count: 1 },
     ])
     expect(breakdown(totals.entries, 'tag')).toEqual([
-      { name: 'No tag', amount: 162, count: 5 }, { name: 'trip', amount: 30, count: 2 }, { name: 'food', amount: 20, count: 1 },
+      { name: 'No tag', amount: 162, count: 4 }, { name: 'trip', amount: 30, count: 2 }, { name: 'food', amount: 20, count: 1 },
     ])
   })
 

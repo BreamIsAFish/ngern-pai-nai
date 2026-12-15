@@ -160,7 +160,6 @@ input[type="checkbox"][role="switch"]:checked::after { transform: translateX(20p
 .category-chips button.active, .category-chips button[aria-pressed="true"], .tag-chips button[aria-pressed="true"] { background: var(--chip-on); border-color: var(--chip-on); color: var(--chip-text); }
 .chip-icon { align-items: center; display: flex; height: 26px; justify-content: center; width: 26px; }
 .chip-icon img { height: 24px; object-fit: contain; width: 24px; }
-.cost-line { border-bottom: 1px solid var(--line); margin-bottom: 8px; padding-bottom: 4px; }
 .switch-row { align-items: center; display: flex; gap: 14px; justify-content: space-between; min-height: 52px; }
 .switch-row > span { display: flex; flex-direction: column; gap: 2px; }
 .switch-row strong { font-size: 15px; }

@@ -18,9 +18,6 @@ export interface LedgerLeg {
   note: string
   tag: string | null
   evidenceUrl: string | null
-  /** Additional-cost line (fee, tax, shipping…) stored as an extra REMOVE leg. */
-  cost: boolean
-  costLabel: string
   legacyType?: Transaction['type']
   source: Transaction['source']
   /** Receipt fields kept so an edit does not lose them. */
@@ -35,17 +32,11 @@ export interface LedgerGroup { groupId: string; date: string; time: string; legs
 export const ADJUSTMENT = 'Adjustment'
 export const UNCATEGORIZED = 'Uncategorized'
 export const FX_HOLDING = 'fx-usdthb'
-const COST_PREFIX = 'cost:'
-
-export const costMarker = (label: string) => `${COST_PREFIX}${label}`
-
 const isAdjustment = (category: string | null) => (category ?? '').trim().toLowerCase() === ADJUSTMENT.toLowerCase()
 
 /** Maps native/mock transaction rows (legacy rows included) to ledger legs. */
 export function toLegs(rows: Transaction[]): LedgerLeg[] {
-  return markLegacyCosts(rows.map(row => {
-    const destination = row.merchant ?? row.destination ?? ''
-    const cost = row.costLabel != null || destination.startsWith(COST_PREFIX)
+  return rows.map(row => {
     const direction = row.direction ?? (row.type === 'income' ? 'ADD' : 'REMOVE')
     // Rows are saved in UTC; the ledger works in the phone's local days.
     const instant = new Date(`${row.date}T${row.time || '00:00:00'}Z`)
@@ -65,25 +56,14 @@ export function toLegs(rows: Transaction[]): LedgerLeg[] {
       note: row.note ?? '',
       tag: row.tag ?? null,
       evidenceUrl: row.evidenceUrl ?? null,
-      cost,
-      costLabel: row.costLabel ?? (cost ? destination.slice(COST_PREFIX.length) : ''),
       legacyType: row.category === 'Transfer' ? 'transfer' : row.type,
       source: row.source,
       merchant: row.merchant ?? null,
-      destination: cost ? null : row.destination ?? null,
+      destination: row.destination ?? null,
       transactionNumber: row.transactionNumber ?? null,
       dateInferred: row.dateInferred ?? false,
     }
-  }))
-}
-
-/** Fee/tax legs saved before cost lines had a marker still count as additional costs. */
-function markLegacyCosts(legs: LedgerLeg[]): LedgerLeg[] {
-  const sizes = new Map<string, number>()
-  for (const leg of legs) sizes.set(leg.groupId, (sizes.get(leg.groupId) ?? 0) + 1)
-  return legs.map(leg => !leg.cost && leg.direction === 'REMOVE' && (sizes.get(leg.groupId) ?? 0) > 1 && /^(fees?|tax)$/i.test(leg.category ?? '')
-    ? { ...leg, cost: true, costLabel: '' }
-    : leg)
+  })
 }
 
 export function groupLegs(legs: LedgerLeg[]): LedgerGroup[] {
@@ -104,15 +84,26 @@ const isCash = (holding?: Holding) => Boolean(holding && holding.unit.trim() ===
 const isForeignCash = (holding?: Holding) => isCash(holding) && holding!.priceCurrency.toUpperCase() !== 'THB'
 const isThbCash = (holding?: Holding) => isCash(holding) && holding!.priceCurrency.toUpperCase() === 'THB'
 
-/** Latest USD→THB rate on or before the date: saved prices first, then rates used in saved legs. */
+/** Latest USD/THB price from a cross-currency group or a manually entered rate. */
 export function fxRate(date: string, pricing: Pricing): number | undefined {
   const saved = pricing.prices.filter(price => price.holdingId === FX_HOLDING && price.date <= date)
-    .sort((a, b) => b.date.localeCompare(a.date))[0]
-  const traded = pricing.legs.filter(leg => leg.date <= date && leg.priceCurrency === 'THB' && isForeignCash(holdingById(pricing.holdings, leg.holdingId)) && leg.unitPrice > 0)
+    .reduce<Price | undefined>((latest, price) => !latest || price.date >= latest.date ? price : latest, undefined)
+  const traded = crossCurrencyRates(pricing).filter(item => item.date <= date)
     .sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`))[0]
+  // Typed rates have date-only precision, so they take precedence over any move on that day.
   if (saved && (!traded || saved.date >= traded.date)) return saved.price
-  if (traded) return traded.unitPrice
-  return undefined
+  if (traded) return traded.rate
+  return earliestFx(pricing)
+}
+
+function crossCurrencyRates(pricing: Pricing): { date: string; time: string; rate: number }[] {
+  return groupLegs(pricing.legs).flatMap(group => {
+    const thbValue = group.legs.filter(leg => leg.priceCurrency.toUpperCase() === 'THB')
+      .reduce((sum, leg) => sum + leg.qty * leg.unitPrice, 0)
+    const usdValue = group.legs.filter(leg => leg.priceCurrency.toUpperCase() === 'USD')
+      .reduce((sum, leg) => sum + leg.qty * leg.unitPrice, 0)
+    return thbValue > 0 && usdValue > 0 ? [{ date: group.date, time: group.time, rate: thbValue / usdValue }] : []
+  })
 }
 
 export function toThb(amount: number, currency: string, date: string, pricing: Pricing): number {
@@ -122,7 +113,11 @@ export function toThb(amount: number, currency: string, date: string, pricing: P
 }
 
 function earliestFx(pricing: Pricing): number | undefined {
-  return pricing.prices.filter(price => price.holdingId === FX_HOLDING).sort((a, b) => a.date.localeCompare(b.date))[0]?.price
+  const saved = pricing.prices.filter(price => price.holdingId === FX_HOLDING).sort((a, b) => a.date.localeCompare(b.date))[0]
+  const traded = crossCurrencyRates(pricing).sort((a, b) => `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`))[0]
+  if (!saved) return traded?.rate
+  if (!traded) return saved.price
+  return saved.date <= traded.date ? saved.price : traded.rate
 }
 
 export interface Quote { price: number; currency: string; date: string; source: 'saved' | 'trade' | 'fixed' }
@@ -134,7 +129,7 @@ export function quoteAt(holdingId: string, date: string, pricing: Pricing): Quot
   if (isForeignCash(holding)) return { price: 1, currency: holding!.priceCurrency.toUpperCase(), date, source: 'fixed' }
   const saved = pricing.prices.filter(price => price.holdingId === holdingId && price.date <= date)
     .sort((a, b) => b.date.localeCompare(a.date))[0]
-  const traded = pricing.legs.filter(leg => leg.holdingId === holdingId && leg.date <= date && leg.unitPrice > 0 && !leg.cost)
+  const traded = pricing.legs.filter(leg => leg.holdingId === holdingId && leg.date <= date && leg.unitPrice > 0)
     .sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`))[0]
   if (saved && (!traded || saved.date >= traded.date)) return { price: saved.price, currency: saved.priceCurrency.toUpperCase(), date: saved.date, source: 'saved' }
   if (traded) return { price: traded.unitPrice, currency: traded.priceCurrency, date: traded.date, source: 'trade' }
@@ -201,41 +196,36 @@ export type GroupKind = 'expense' | 'income' | 'transfer' | 'moved-out' | 'moved
 
 export interface GroupClassification {
   kind: GroupKind
-  /** THB amount of the main (non-cost) part. */
+  /** THB amount of the group. */
   amount: number
   category: string
-  /** Cost lines that count as spending (their account is inside the boundary). */
-  costs: { category: string; amount: number; label: string }[]
 }
 
-const mainLegs = (group: LedgerGroup) => group.legs.filter(leg => !leg.cost)
-const firstCategory = (legs: LedgerLeg[]) => legs.find(leg => leg.category)?.category ?? null
+const firstCategory = (legs: LedgerLeg[]) => legs.find(leg => leg.category && !/^(fees?|tax)$/i.test(leg.category))?.category ?? legs.find(leg => leg.category)?.category ?? null
 
 /** How a group counts for spending/income, seen from a set of accounts (the boundary). */
 export function classify(group: LedgerGroup, boundary: Set<string>, pricing: Pricing): GroupClassification {
-  const main = mainLegs(group)
-  const costs = group.legs.filter(leg => leg.cost && boundary.has(leg.accountId))
-    .map(leg => ({ category: leg.category ?? 'Fees', amount: legThb(leg, pricing), label: leg.costLabel }))
+  const main = group.legs
   const removes = main.filter(leg => leg.direction === 'REMOVE')
   const adds = main.filter(leg => leg.direction === 'ADD')
   const sum = (legs: LedgerLeg[]) => legs.reduce((total, leg) => total + legThb(leg, pricing), 0)
   const insideRemoves = removes.filter(leg => boundary.has(leg.accountId))
   const insideAdds = adds.filter(leg => boundary.has(leg.accountId))
   const category = firstCategory(main)
-  if (!main.length) return { kind: 'outside', amount: 0, category: '', costs }
-  if (legacyTransfer(group)) return { kind: insideRemoves.length ? 'transfer' : 'outside', amount: sum(insideRemoves), category: 'Transfer', costs }
-  if (isAdjustment(category)) return { kind: 'adjustment', amount: sum(insideAdds) - sum(insideRemoves), category: ADJUSTMENT, costs }
+  if (!main.length) return { kind: 'outside', amount: 0, category: '' }
+  if (legacyTransfer(group)) return { kind: insideRemoves.length ? 'transfer' : 'outside', amount: sum(insideRemoves), category: 'Transfer' }
+  if (isAdjustment(category)) return { kind: 'adjustment', amount: sum(insideAdds) - sum(insideRemoves), category: ADJUSTMENT }
   if (removes.length && adds.length) {
     const sameAccount = new Set(main.map(leg => leg.accountId)).size === 1
-    if (sameAccount) return { kind: insideRemoves.length ? 'trade' : 'outside', amount: sum(removes), category: category ?? '', costs }
-    if (insideRemoves.length && insideAdds.length) return { kind: 'transfer', amount: sum(insideRemoves), category: category ?? 'Transfer', costs }
-    if (insideRemoves.length) return { kind: 'moved-out', amount: sum(insideRemoves), category: category ?? UNCATEGORIZED, costs }
-    if (insideAdds.length) return { kind: 'moved-in', amount: sum(insideAdds), category: category ?? UNCATEGORIZED, costs }
-    return { kind: 'outside', amount: 0, category: category ?? '', costs }
+    if (sameAccount) return { kind: insideRemoves.length ? 'trade' : 'outside', amount: sum(removes), category: category ?? '' }
+    if (insideRemoves.length && insideAdds.length) return { kind: 'transfer', amount: sum(insideRemoves), category: category ?? 'Transfer' }
+    if (insideRemoves.length) return { kind: 'moved-out', amount: sum(insideRemoves), category: category ?? UNCATEGORIZED }
+    if (insideAdds.length) return { kind: 'moved-in', amount: sum(insideAdds), category: category ?? UNCATEGORIZED }
+    return { kind: 'outside', amount: 0, category: category ?? '' }
   }
-  if (insideRemoves.length) return { kind: 'expense', amount: sum(insideRemoves), category: category ?? UNCATEGORIZED, costs }
-  if (insideAdds.length) return { kind: 'income', amount: sum(insideAdds), category: category ?? UNCATEGORIZED, costs }
-  return { kind: 'outside', amount: 0, category: category ?? '', costs }
+  if (insideRemoves.length) return { kind: 'expense', amount: sum(insideRemoves), category: category ?? UNCATEGORIZED }
+  if (insideAdds.length) return { kind: 'income', amount: sum(insideAdds), category: category ?? UNCATEGORIZED }
+  return { kind: 'outside', amount: 0, category: category ?? '' }
 }
 
 const legacyTransfer = (group: LedgerGroup) => group.legs.length === 1 && group.legs[0].legacyType === 'transfer'
@@ -256,7 +246,6 @@ export function summarize(groups: LedgerGroup[], boundary: Set<string>, pricing:
   const add = (bucket: Record<string, number>, key: string, amount: number) => { bucket[key] = (bucket[key] ?? 0) + amount }
   for (const group of groups) {
     const result = classify(group, boundary, pricing)
-    for (const cost of result.costs) { add(summary.expense, cost.category, cost.amount); add(summary.expenseGroups, cost.category, 1) }
     if (result.kind === 'expense') { add(summary.expense, result.category, result.amount); add(summary.expenseGroups, result.category, 1) }
     else if (result.kind === 'income') { add(summary.income, result.category, result.amount); add(summary.incomeGroups, result.category, 1) }
     else if (result.kind === 'transfer') { summary.transfers += result.amount; summary.transferCount += 1 }
@@ -281,7 +270,7 @@ export function basisUntil(date: string, pricing: Pricing): BasisState {
   const avg = (id: string) => (state.qty[id] ?? 0) > 0 ? (state.cost[id] ?? 0) / state.qty[id] : 0
   const change = (id: string, qty: number, cost: number) => { state.qty[id] = (state.qty[id] ?? 0) + qty; state.cost[id] = (state.cost[id] ?? 0) + cost }
   for (const group of groups) {
-    const main = group.legs.filter(leg => !leg.cost)
+    const main = group.legs
     const removes = main.filter(leg => leg.direction === 'REMOVE')
     const adds = main.filter(leg => leg.direction === 'ADD')
     // Book value of what left: tracked holdings leave at their average cost, others at market value.
@@ -320,13 +309,6 @@ export function basisUntil(date: string, pricing: Pricing): BasisState {
         state.events.push({ date: group.date, holdingId: leg.holdingId, realized: legThb(leg, pricing) - basis })
       }
     }
-    // Cost lines leave tracked holdings at average cost; any FX difference is realized.
-    for (const leg of group.legs.filter(item => item.cost)) {
-      if (!tracked(leg.holdingId, pricing.holdings)) continue
-      const basis = avg(leg.holdingId) * leg.qty
-      change(leg.holdingId, -leg.qty, -basis)
-      state.events.push({ date: group.date, holdingId: leg.holdingId, realized: legThb(leg, pricing) - basis })
-    }
   }
   return state
 }
@@ -357,7 +339,7 @@ export function positions(scope: Scope, date: string, pricing: Pricing, onlyTrac
     })
 }
 
-export interface ProfitSummary { realized: number; unrealized: number; unrealizedChange: number; dividends: number; costs: number; totalReturn: number }
+export interface ProfitSummary { realized: number; unrealized: number; unrealizedChange: number; dividends: number; totalReturn: number }
 
 const dayBefore = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) - 86400000).toISOString().slice(0, 10)
 
@@ -367,18 +349,16 @@ export function profit(scope: Scope, start: string, end: string, pricing: Pricin
   const realized = basisUntil(end, pricing).events.filter(event => event.date >= start && event.date <= end && scopeHolding(event.holdingId))
     .reduce((sum, event) => sum + event.realized, 0)
   let dividends = 0
-  let costs = 0
   for (const group of groupLegs(pricing.legs.filter(leg => leg.date >= start && leg.date <= end))) {
     if (!group.legs.some(leg => scopeHolding(leg.holdingId))) continue
     for (const leg of group.legs) {
-      if (leg.cost) { if (scope === 'all' || leg.accountId === scope) costs += legThb(leg, pricing); continue }
       if (leg.direction === 'ADD' && /^(dividend|interest)$/i.test(leg.category ?? '') && scopeHolding(leg.holdingId)) dividends += legThb(leg, pricing)
     }
   }
   // Dividends arrive at market value, so they add no unrealized gain; they are reported on their own line.
   const unrealized = unrealizedAt(end)
   const unrealizedChange = unrealized - unrealizedAt(dayBefore(start))
-  return { realized, unrealized, unrealizedChange, dividends, costs, totalReturn: realized + unrealizedChange + dividends - costs }
+  return { realized, unrealized, unrealizedChange, dividends, totalReturn: realized + unrealizedChange + dividends }
 }
 
 /** Value of the tracked holdings in a scope over a period; empty when there is not enough to draw. */
@@ -399,7 +379,7 @@ const unitLabel = (holding?: Holding) => holding ? (isCash(holding) ? holding.pr
 
 /** A short title for a group when it has no category. */
 export function describeGroup(group: LedgerGroup, ctx: Describe): string {
-  const main = group.legs.filter(leg => !leg.cost)
+  const main = group.legs
   const category = firstCategory(main)
   if (category) return category
   const removes = main.filter(leg => leg.direction === 'REMOVE')

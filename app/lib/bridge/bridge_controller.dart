@@ -540,9 +540,6 @@ class BridgeController {
   ) async => {
     'legs': await _sheets.createTransactionGroup(
       _objectList(payload['legs']),
-      prices: payload['prices'] == null
-          ? const []
-          : _objectList(payload['prices']),
     ),
   };
   Future<Map<String, dynamic>> _updateTransactionGroup(
@@ -551,9 +548,6 @@ class BridgeController {
     'legs': await _sheets.updateTransactionGroup(
       _requiredString(payload, 'groupId'),
       _objectList(payload['legs']),
-      prices: payload['prices'] == null
-          ? const []
-          : _objectList(payload['prices']),
     ),
   };
   Future<Map<String, dynamic>> _deleteTransactionGroup(

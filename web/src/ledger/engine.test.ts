@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Holding, Price } from '../bridge/types'
 import type { Transaction } from '../transactions/model'
-import { cardFigures, classify, describeGroup, groupLegs, positions, profit, quoteAt, quantitiesAt, summarize, toLegs, valueAt, valueSeries, type Pricing } from './engine'
+import { cardFigures, classify, describeGroup, groupLegs, positions, profit, quoteAt, quantitiesAt, fxRate, summarize, toLegs, valueAt, valueSeries, type Pricing } from './engine'
 import { sampleGroups, sampleHoldings, samplePrices, type LegInput } from './sampleData'
 
 /** Saves groups the way the native gateway does: type per direction, amount = qty × unitPrice. */
@@ -44,21 +44,40 @@ describe('sample data', () => {
     expect(summary.transferCount).toBe(2)
     near(summary.movedOut, 3500 + 2505)
   })
-  it('keeps realized profit and costs consistent for a fee', () => {
-    const result = profit('dime', '2026-11-01', '2026-11-30', p)
-    near(result.realized, 0)
-    near(result.costs, 0.15 * 35)
-  })
-  it('averages NVDA at ฿7,000 a share', () => {
+  it('includes commission in NVDA purchase basis', () => {
     const nvda = positions('dime', '2026-11-30', p).find(item => item.holding.holdingId === 'dime-nvda')!
-    near(nvda.avgCostThb, 7000)
+    near(nvda.avgCostThb, 7010.5)
+  })
+})
+
+describe('USD/THB rates', () => {
+  const crossMove = (date: string, time: string, thb: number, shares: number, price: number): LegInput[] => [
+    { ...sampleGroups[3][0], date, time, direction: 'REMOVE', accountId: 'kbank', holdingId: 'kbank-cash-thb', qty: thb, unitPrice: 1, priceCurrency: 'THB' },
+    { ...sampleGroups[10][1], date, time, direction: 'ADD', accountId: 'dime', holdingId: 'dime-nvda', qty: shares, unitPrice: price, priceCurrency: 'USD' },
+  ]
+  it('derives the rate from any cross-currency move, including a holding purchase', () => {
+    const moved = pricing([crossMove('2026-12-05', '10:00:00', 3420, 2, 50)], [])
+    expect(fxRate('2026-12-05', moved)).toBe(34.2)
+    const edited = pricing([crossMove('2026-12-05', '10:00:00', 3000, 2, 50)], [])
+    expect(fxRate('2026-12-05', edited)).toBe(30)
+    expect(fxRate('2026-12-05', pricing([], []))).toBeUndefined()
+  })
+  it('prefers a typed rate on the same day, then a later move on a later day', () => {
+    const sameDayTyped = pricing([crossMove('2026-12-05', '10:00:00', 3420, 2, 50)], [
+      { date: '2026-12-05', holdingId: 'fx-usdthb', price: 35, priceCurrency: 'THB', source: 'manual' },
+    ])
+    expect(fxRate('2026-12-05', sameDayTyped)).toBe(35)
+    const olderTyped = pricing([crossMove('2026-12-06', '10:00:00', 3420, 2, 50)], [
+      { date: '2026-12-05', holdingId: 'fx-usdthb', price: 35, priceCurrency: 'THB', source: 'manual' },
+    ])
+    expect(fxRate('2026-12-06', olderTyped)).toBe(34.2)
   })
 })
 
 describe('prices and cards', () => {
   const p = pricing()
   it('never uses a later price for an earlier date', () => {
-    expect(quoteAt('dime-nvda', '2026-11-30', p)?.price).toBe(200)
+    expect(quoteAt('dime-nvda', '2026-11-30', p)?.price).toBe(200.3)
     expect(quoteAt('dime-nvda', '2026-12-02', p)?.price).toBe(236)
   })
   it('shows the end-of-month value and the change during a past month', () => {
@@ -72,31 +91,12 @@ describe('prices and cards', () => {
     near(valueAt('kbank', '2026-11-30', overdrawn), -500)
     near(valueAt('all', '2026-11-30', overdrawn), -500)
   })
-  it('counts fee rows as ordinary holding removals and spending', () => {
-    const purchase: LegInput[] = [
-      { ...sampleGroups[10][0], date: '2026-12-05', qty: 450, unitPrice: 1 },
-      { ...sampleGroups[10][1], date: '2026-12-05', qty: 2.5, unitPrice: 180 },
-      { ...sampleGroups[10][2], date: '2026-12-05', qty: 0.5, unitPrice: 1 },
-    ]
-    const withoutCost: LegInput[] = purchase.slice(0, 2)
-    const withCost = pricing([purchase], [{ date: '2026-12-01', holdingId: 'fx-usdthb', price: 35, priceCurrency: 'THB', source: 'manual' }])
-    const noCost = pricing([withoutCost], [{ date: '2026-12-01', holdingId: 'fx-usdthb', price: 35, priceCurrency: 'THB', source: 'manual' }])
-    expect(quantitiesAt('2026-12-05', withCost.legs)).toMatchObject({ 'dime-cash-usd': -450.5, 'dime-nvda': 2.5 })
-    expect(positions('dime', '2026-12-05', withCost).find(item => item.holding.holdingId === 'dime-nvda')?.qty).toBe(2.5)
-    near(valueAt('dime', '2026-12-05', withCost), valueAt('dime', '2026-12-05', noCost) - 0.5 * 35)
-    near(positions('dime', '2026-12-05', withCost).find(item => item.holding.holdingId === 'dime-nvda')!.costThb,
-      positions('dime', '2026-12-05', noCost).find(item => item.holding.holdingId === 'dime-nvda')!.costThb)
-    const result = classify(groupLegs(withCost.legs).find(group => group.date === '2026-12-05')!, new Set(['dime']), withCost)
-    near(result.costs[0].amount, 17.5)
-    near(summarize([groupLegs(withCost.legs).find(group => group.date === '2026-12-05')!], new Set(['dime']), withCost).expense.Fees, 17.5)
-  })
-  it('keeps inferred legacy fee legs in balance calculations', () => {
-    const legacy: LegInput[] = [
-      { ...sampleGroups[3][0], date: '2026-12-05', qty: 10 },
-      { ...sampleGroups[3][0], date: '2026-12-05', qty: 2, category: 'Fees', destination: null },
-    ]
-    const p = pricing([legacy], [], [sampleHoldings[0]])
-    expect(quantitiesAt('2026-12-05', p.legs)['kbank-cash-thb']).toBe(-12)
+  it('keeps v5 cost rows as ordinary REMOVE legs after their label is dropped', () => {
+    const oldCost = { id: 'old-cost', date: '2026-12-05', time: '10:00:00', type: 'expense' as const, amount: 5, category: 'Fees', costLabel: 'Commission' } as unknown as Transaction
+    const [leg] = toLegs([oldCost])
+    expect(leg).toMatchObject({ direction: 'REMOVE', qty: 5, category: 'Fees' })
+    expect(quantitiesAt('2026-12-05', [leg])['kbank-cash-thb']).toBe(-5)
+    expect(classify(groupLegs([leg])[0], new Set(['kbank']), { ...p, legs: [leg] })).toMatchObject({ kind: 'expense', amount: 5, category: 'Fees' })
   })
   it('caps the current month at today and handles a month with no earlier history', () => {
     const thb = sampleHoldings[0]
@@ -142,26 +142,6 @@ describe('classification', () => {
     expect(legs[0]).toMatchObject({ accountId: 'kbank', holdingId: 'kbank-cash-thb', qty: 75 })
     expect(classify(groupLegs(legs)[0], boundary, { ...p, legs })).toMatchObject({ kind: 'expense', amount: 75 })
   })
-  it('counts additional costs as spending inside the boundary', () => {
-    const result = classify(group([
-      { ...base, category: null },
-      { ...base, accountId: 'truemoney', holdingId: 'truemoney-cash-thb', direction: 'ADD', category: null },
-      { ...base, qty: 10, category: 'Fees', destination: 'cost:Transfer fee' },
-    ]), boundary, p)
-    expect(result.kind).toBe('transfer')
-    expect(result.costs).toEqual([{ category: 'Fees', amount: 10, label: 'Transfer fee' }])
-  })
-  it('counts a fee as a cash removal and keeps it separate from the purchase category', () => {
-    const lunch: LegInput[] = [
-      { ...base, direction: 'REMOVE', holdingId: 'kbank-cash-thb', qty: 100, unitPrice: 1, category: 'Food' },
-      { ...base, direction: 'REMOVE', holdingId: 'kbank-cash-thb', qty: 5, unitPrice: 1, category: 'Fees', destination: 'cost:Card fee' },
-    ]
-    const p = pricing([lunch], [], [sampleHoldings[0]])
-    expect(quantitiesAt('2026-11-03', p.legs)['kbank-cash-thb']).toBe(-105)
-    const result = classify(group(lunch), new Set(['kbank']), p)
-    expect(result).toMatchObject({ kind: 'expense', amount: 100, category: 'Food', costs: [{ amount: 5, category: 'Fees' }] })
-    expect(summarize([group(lunch)], new Set(['kbank']), p).expense).toEqual({ Fees: 5, Food: 100 })
-  })
   it('describes a buy and a transfer', () => {
     const accountName = (id: string) => ({ kbank: 'KBank', truemoney: 'TrueMoney' } as Record<string, string>)[id] ?? id
     const groups = groupLegs(p.legs)
@@ -172,11 +152,10 @@ describe('classification', () => {
 })
 
 describe('profit', () => {
-  it('follows the scope and reports dividends and tax', () => {
+  it('follows the scope and reports dividends (net of tax)', () => {
     const p = pricing()
     const dime = profit('dime', '2026-12-01', '2026-12-06', p)
-    near(dime.dividends, 2 * 34.2)
-    near(dime.costs, 0.3 * 34.2)
+    near(dime.dividends, 1.7 * 34.2)
     expect(profit('kbank', '2026-11-01', '2026-12-06', p).totalReturn).toBe(0)
     const gold = profit('gold', '2026-11-01', '2026-12-06', p)
     near(gold.unrealized, 0.04 * 64000 - 2505)
@@ -191,10 +170,10 @@ describe('profit', () => {
     ]
     const p = pricing([...sampleGroups, sell])
     // Tax and sale legs both reduce their holdings at the current average cost.
-    near(profit('dime', '2026-12-01', '2026-12-06', p).realized, 301.76086666)
+    near(profit('dime', '2026-12-01', '2026-12-06', p).realized, 299.375)
     const nvda = positions('dime', '2026-12-02', p).find(item => item.holding.holdingId === 'dime-nvda')!
     near(nvda.qty, 0.25)
-    near(nvda.costThb, 1750)
+    near(nvda.costThb, 1752.625)
   })
   it('uses the historical USD cash average for a stock purchase and updates it on a later top-up', () => {
     const topup = (date: string, qty: number, rate: number): LegInput[] => [{

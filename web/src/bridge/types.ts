@@ -98,8 +98,8 @@ export interface BridgeOperations {
     result: Transaction
   }
   'transactions.delete': { payload: { id: string; utcMonth: string }; result: { id: string } }
-  'transactions.createGroup': { payload: { legs: Record<string, unknown>[]; prices?: Price[] }; result: { legs: Record<string, unknown>[] } }
-  'transactions.updateGroup': { payload: { groupId: string; legs: Record<string, unknown>[]; prices?: Price[] }; result: { legs: Record<string, unknown>[] } }
+  'transactions.createGroup': { payload: { legs: Record<string, unknown>[] }; result: { legs: Record<string, unknown>[] } }
+  'transactions.updateGroup': { payload: { groupId: string; legs: Record<string, unknown>[] }; result: { legs: Record<string, unknown>[] } }
   'transactions.deleteGroup': { payload: { groupId: string }; result: { groupId: string } }
   'accounts.list': { payload: Record<string, never>; result: Account[] }
   'accounts.create': { payload: { account: Omit<Account, 'accountId'> & { accountId?: string } }; result: Account }

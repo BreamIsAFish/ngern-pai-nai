@@ -54,7 +54,6 @@ class TransactionInput {
     this.unitPrice,
     this.priceCurrency,
     this.evidenceUrl,
-    this.costLabel,
     this.merchant,
   });
 
@@ -111,7 +110,6 @@ class TransactionInput {
       unitPrice: (json['unitPrice'] as num?)?.toDouble(),
       priceCurrency: _nullableString(json['priceCurrency']),
       evidenceUrl: _nullableString(json['evidenceUrl']),
-      costLabel: _nullableString(json['costLabel']),
       merchant: _nullableString(json['merchant']),
     );
   }
@@ -135,7 +133,6 @@ class TransactionInput {
   final double? unitPrice;
   final String? priceCurrency;
   final String? evidenceUrl;
-  final String? costLabel;
   final String? merchant;
 
   DateTime get utcDateTime => DateTime.parse('${date}T${time}Z').toUtc();
@@ -162,7 +159,6 @@ class TransactionInput {
     if (unitPrice != null) 'unitPrice': unitPrice,
     if (priceCurrency != null) 'priceCurrency': priceCurrency,
     if (evidenceUrl != null) 'evidenceUrl': evidenceUrl,
-    if (costLabel != null) 'costLabel': costLabel,
     if (merchant != null) 'merchant': merchant,
   };
 }
@@ -176,7 +172,7 @@ class TransactionRecord {
   });
 
   factory TransactionRecord.fromSheetRow(List<Object?> row) {
-    if (row.length < 21) throw const FormatException('Incomplete sheet row.');
+    if (row.length < 20) throw const FormatException('Incomplete sheet row.');
     final direction = row[4].toString();
     final category = row[10].toString();
     final qty = double.tryParse(row[7].toString()) ?? 0;
@@ -195,13 +191,12 @@ class TransactionRecord {
         'tag': row[11],
         'amount': qty * unitPrice,
         'note': row[12].toString(),
-        'destination': row[14],
-        'costLabel': row[13],
-        'merchant': row[14],
-        'transactionNumber': row[15],
-        'evidenceUrl': row[16],
-        'source': row[17].toString(),
-        'dateInferred': _sheetBoolean(row[18]),
+        'destination': row[13],
+        'merchant': row[13],
+        'transactionNumber': row[14],
+        'evidenceUrl': row[15],
+        'source': row[16].toString(),
+        'dateInferred': _sheetBoolean(row[17]),
         'groupId': row[1],
         'direction': direction,
         'accountId': row[5],
@@ -210,8 +205,8 @@ class TransactionRecord {
         'unitPrice': unitPrice,
         'priceCurrency': row[9],
       }),
-      createdAt: DateTime.parse(row[19].toString()).toUtc(),
-      updatedAt: DateTime.parse(row[20].toString()).toUtc(),
+      createdAt: DateTime.parse(row[18].toString()).toUtc(),
+      updatedAt: DateTime.parse(row[19].toString()).toUtc(),
     );
   }
 
@@ -235,7 +230,6 @@ class TransactionRecord {
     input.category ?? '',
     input.tag ?? '',
     input.note,
-    input.costLabel ?? '',
     input.merchant ?? input.destination ?? '',
     input.transactionNumber ?? '',
     input.evidenceUrl ?? '',

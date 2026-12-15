@@ -105,7 +105,7 @@ void main() {
         'Transactions_2026_01',
         'Transactions_2026_02',
       ]),
-      ["'Transactions_2026_01'!A:U", "'Transactions_2026_02'!A:U"],
+      ["'Transactions_2026_01'!A:T", "'Transactions_2026_02'!A:T"],
     );
   });
 

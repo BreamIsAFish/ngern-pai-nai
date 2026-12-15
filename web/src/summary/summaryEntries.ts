@@ -8,15 +8,14 @@ export interface SummaryEntry { key: string; kind: SummaryKind; group: LedgerGro
 
 export interface SummaryTotals { entries: SummaryEntry[]; movedOut: number; movedIn: number; adjustments: number }
 
-/** Spending, income and transfers of some groups, seen from the chosen accounts. Each cost line is its own entry. */
+/** Spending, income and transfers of groups, seen from the chosen accounts. */
 export function summaryEntries(groups: LedgerGroup[], boundary: Set<string>, pricing: Pricing, holdings: Holding[], accountName: (id: string) => string): SummaryTotals {
   const totals: SummaryTotals = { entries: [], movedOut: 0, movedIn: 0, adjustments: 0 }
   for (const group of groups) {
     const result = classify(group, boundary, pricing)
-    const main = group.legs.find(leg => !leg.cost) ?? group.legs[0]
+    const main = group.legs[0]
     const tags = parseTags(main.tag)
     const title = describeGroup(group, { holdings, accountName })
-    result.costs.forEach((cost, index) => totals.entries.push({ key: `${group.groupId}:cost${index}`, kind: 'expense', group, category: cost.category, amount: cost.amount, tags, title: cost.label ? `${cost.label} · ${title}` : `${cost.category} · ${title}` }))
     if (result.kind === 'expense' || result.kind === 'income' || result.kind === 'transfer') {
       totals.entries.push({ key: group.groupId, kind: result.kind, group, category: result.kind === 'transfer' ? 'Transfer' : result.category, amount: result.amount, tags, title })
     } else if (result.kind === 'moved-out') {

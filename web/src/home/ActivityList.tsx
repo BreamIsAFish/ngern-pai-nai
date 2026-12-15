@@ -31,15 +31,14 @@ export default function ActivityList({ groups, scope, accounts, holdings, catego
 
   const rows: Row[] = groups.map(group => {
     const result = classify(group, boundary, pricing)
-    const main = group.legs.filter(leg => !leg.cost)
-    const costTotal = group.legs.filter(leg => leg.cost).reduce((sum, leg) => sum + legThb(leg, pricing), 0)
+    const main = group.legs
     const scoped = scope === 'all' ? main : main.filter(leg => leg.accountId === scope)
     const first = scoped[0] ?? main[0] ?? group.legs[0]
     const accountsTouched = [...new Set(group.legs.map(leg => accountName(leg.accountId)))].join(' → ')
     const tags = formatTags(first.tag)
     const title = describeGroup(group, { holdings, accountName })
     const uncategorized = (result.kind === 'expense' || result.kind === 'income') && result.category === UNCATEGORIZED && title !== UNCATEGORIZED
-    const subtitle = [uncategorized ? UNCATEGORIZED : '', first.note && !title.toLowerCase().startsWith(first.note.toLowerCase()) ? first.note : '', accountsTouched, tags, costTotal ? `+ ${thb(costTotal)} costs` : ''].filter(Boolean).join(' · ')
+    const subtitle = [uncategorized ? UNCATEGORIZED : '', first.note && !title.toLowerCase().startsWith(first.note.toLowerCase()) ? first.note : '', accountsTouched, tags].filter(Boolean).join(' · ')
     const holding = holdingOf(first.holdingId)
     const original = holding && !(holding.unit === '' && holding.priceCurrency.toUpperCase() === 'THB')
       ? holding.unit === '' ? money(first.qty, holding.priceCurrency) : `${quantity(first.qty)} ${holding.name}`
@@ -47,7 +46,7 @@ export default function ActivityList({ groups, scope, accounts, holdings, catego
     const category = categories.find(item => item.name === result.category)
     const base = { group, title, subtitle, original, iconUrl: category?.iconUrl ?? null, uncategorized: result.category === UNCATEGORIZED }
     switch (result.kind) {
-      case 'expense': return { ...base, amount: result.amount + result.costs.reduce((sum, cost) => sum + cost.amount, 0), sign: '−', tone: 'spend', mark: '−' }
+      case 'expense': return { ...base, amount: result.amount, sign: '−', tone: 'spend', mark: '−' }
       case 'income': return { ...base, amount: result.amount, sign: '+', tone: 'income', mark: '+' }
       case 'transfer': return { ...base, amount: result.amount, sign: '', tone: 'muted', badge: 'Not counted', mark: '↔' }
       case 'moved-out': return { ...base, amount: result.amount, sign: '−', tone: 'muted', badge: 'Moved out', mark: '↗' }

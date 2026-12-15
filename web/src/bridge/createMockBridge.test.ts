@@ -57,9 +57,9 @@ describe('account and investment sample data', () => {
     expect(prices.find(item => item.holdingId === 'gold-bar' && item.source === 'manual')?.price).toBe(64000)
     const nvda = transactions.transactions.filter(item => item.holdingId === 'dime-nvda')
     expect(nvda.map(item => item.qty)).toEqual([0.5])
-    // The NVDA buy is one group: cash out, shares in, and the commission as a cost line.
+    // The NVDA buy is one group with the commission as an ordinary cash removal.
     expect(transactions.transactions.filter(item => item.groupId === nvda[0].groupId).map(item => [item.direction, item.holdingId, item.amount])).toEqual([
-      ['REMOVE', 'dime-cash-usd', 100], ['ADD', 'dime-nvda', 100], ['REMOVE', 'dime-cash-usd', 0.15],
+      ['REMOVE', 'dime-cash-usd', 100.15], ['ADD', 'dime-nvda', 100.15],
     ])
   })
 
@@ -79,7 +79,7 @@ describe('account and investment sample data', () => {
 
   it('blocks data changes when the mock sheet is ahead of the app', async () => {
     const bridge = createMockBridge()
-    await bridge.request('schema.setVersion', { version: 6 })
+    await bridge.request('schema.setVersion', { version: 7 })
     await expect(bridge.request('accounts.create', { account: { name: 'Later', baseCurrency: 'THB', inDefaultBoundary: false, order: 6, archived: false } }))
       .rejects.toMatchObject({ code: 'UPDATE_REQUIRED' })
   })

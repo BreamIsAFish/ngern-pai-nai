@@ -64,14 +64,11 @@ export const sampleGroups: LegInput[][] = [
   [leg('2026-11-06', 'REMOVE', 'truemoney', 'truemoney-cash-thb', 165, 1, 'THB', 'Food', 'Lunch')],
   [leg('2026-11-07', 'REMOVE', 'kbank', 'kbank-cash-thb', 3500, 1, 'THB', null, 'Dime top-up'), leg('2026-11-07', 'ADD', 'dime', 'dime-cash-usd', 100, 35, 'THB', null, 'Dime top-up')],
   [
-    leg('2026-11-10', 'REMOVE', 'dime', 'dime-cash-usd', 100, 1, 'USD', null, 'Buy NVDA'),
-    leg('2026-11-10', 'ADD', 'dime', 'dime-nvda', 0.5, 200, 'USD', null, 'Buy NVDA'),
-    leg('2026-11-10', 'REMOVE', 'dime', 'dime-cash-usd', 0.15, 1, 'USD', 'Fees', 'Buy NVDA', 'cost:Commission'),
+    leg('2026-11-10', 'REMOVE', 'dime', 'dime-cash-usd', 100.15, 1, 'USD', null, 'Buy NVDA'),
+    leg('2026-11-10', 'ADD', 'dime', 'dime-nvda', 0.5, 200.3, 'USD', null, 'Buy NVDA'),
   ],
   [leg('2026-11-12', 'REMOVE', 'dime', 'dime-cash-usd', 48, 1, 'USD', null, 'Buy VOO'), leg('2026-11-12', 'ADD', 'dime', 'dime-voo', 0.1, 480, 'USD', null, 'Buy VOO')],
   [leg('2026-11-15', 'REMOVE', 'kbank', 'kbank-cash-thb', 2505, 1, 'THB', null, 'Gold bar'), leg('2026-11-15', 'ADD', 'gold', 'gold-bar', 0.04, 62625, 'THB', null, 'Gold bar')],
-  [
-    leg('2026-12-01', 'ADD', 'dime', 'dime-cash-usd', 2, 1, 'USD', 'Dividend', 'VOO dividend'),
-    leg('2026-12-01', 'REMOVE', 'dime', 'dime-cash-usd', 0.3, 1, 'USD', 'Tax', 'VOO dividend', 'cost:Withholding tax'),
-  ],
+  // Dividends are entered net of withholding tax ($2.00 − $0.30).
+  [leg('2026-12-01', 'ADD', 'dime', 'dime-cash-usd', 1.7, 1, 'USD', 'Dividend', 'VOO dividend')],
 ]

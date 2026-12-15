@@ -36,11 +36,11 @@ void main() {
       expect(before['Accounts']!.first, _v4AccountHeaders);
       expect(before['Transactions_2026_12']!.first, _v4TransactionHeaders);
 
-      // Hand-built equivalent of the web v4→v5 migration output.
+      // Hand-built v6 workbook shape after the web migrations.
       final migrated = <String, List<List<String>>>{
         for (final name in names) name: before[name]!,
         'Transactions_2026_12': [
-          _v5TransactionHeaders,
+          _v6TransactionHeaders,
           [
             'txn-1',
             'group-1',
@@ -55,7 +55,6 @@ void main() {
             'Food',
             '',
             'Lunch',
-            '',
             'Cafe',
             '',
             '',
@@ -72,10 +71,10 @@ void main() {
         'Holdings': [SheetsGateway.holdingHeaders],
       };
       await gateway.writeWorkbook(migrated);
-      await gateway.setSchemaVersion(5);
+      await gateway.setSchemaVersion(6);
       await gateway.releaseSchemaLock(lockToken);
 
-      expect(transport.tabs['_Metadata']![1], ['schema_version', '5']);
+      expect(transport.tabs['_Metadata']![1], ['schema_version', '6']);
       for (final entry in migrated.entries) {
         if (entry.key == '_Metadata') continue;
         expect(transport.tabs[entry.key], entry.value);
@@ -88,7 +87,7 @@ void main() {
       }
       expect(
         transport.tabs['Transactions_2026_12']!.first,
-        _v5TransactionHeaders,
+        _v6TransactionHeaders,
       );
     },
   );
@@ -126,7 +125,7 @@ const _v4AccountHeaders = [
   'order',
   'archived',
 ];
-const _v5TransactionHeaders = [
+const _v6TransactionHeaders = [
   'id',
   'group_id',
   'date',
@@ -140,7 +139,6 @@ const _v5TransactionHeaders = [
   'category',
   'tag',
   'note',
-  'cost_label',
   'merchant',
   'transaction_number',
   'evidence_url',

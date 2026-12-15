@@ -188,10 +188,10 @@ void main() {
               row[10],
               row[11],
               row[12],
+              row[13],
               row[14],
-              row[15],
+              row[16],
               row[17],
-              row[18],
             ],
             [
               'REMOVE',
@@ -296,31 +296,15 @@ void main() {
   });
 
   test(
-    'appends the optional price row in the same batch as the transaction',
+    'writes a transaction group atomically without appending a derived FX price',
     () async {
       final transport = _SheetTransport([]);
       transport.tabs['Transactions_2026_12'] = [];
       transport.tabs['Prices'] = [];
       final gateway = SheetsGateway(auth: _Auth(transport), store: _Store());
-      await gateway.createTransactionGroup(
-        [_leg()],
-        prices: [
-          {
-            'date': '2026-12-13',
-            'holdingId': 'fx-usdthb',
-            'price': 35,
-            'priceCurrency': 'THB',
-            'source': 'manual',
-          },
-        ],
-      );
-      expect(transport.tabs['Prices'], [
-        ['2026-12-13', 'fx-usdthb', 35, 'THB', 'manual'],
-      ]);
-      expect(
-        transport.lastBatchRequestTypes,
-        containsAll(['appendCells', 'appendCells']),
-      );
+      await gateway.createTransactionGroup([_leg()]);
+      expect(transport.tabs['Prices'], isEmpty);
+      expect(transport.lastBatchRequestTypes, ['appendCells']);
     },
   );
 
@@ -487,16 +471,16 @@ class _SheetTransport {
               ? tabs[title]!
               : range.endsWith('A:G')
               ? [SheetsGateway.holdingHeaders, ...tabs[title]!]
-              : range.endsWith('A1:U1')
+              : range.endsWith('A1:T1')
               ? [SheetsGateway.transactionHeaders]
-              : range.endsWith('A:U')
+              : range.endsWith('A:T')
               ? [SheetsGateway.transactionHeaders, ...tabs[title]!]
               : tabs[title]!,
         };
       } else if (path.endsWith(':append')) {
         tabs[title]!.add(List<Object?>.from(body['values'][0]));
         mutations.add('append $title');
-      } else if (range.endsWith('A1:U1')) {
+      } else if (range.endsWith('A1:T1')) {
         expect(body['values'], [SheetsGateway.transactionHeaders]);
         mutations.add('header $title');
       } else if (RegExp(r'!A\d+:[A-Z]+').hasMatch(range)) {
@@ -508,7 +492,7 @@ class _SheetTransport {
       } else {
         final rowNumber =
             int.tryParse(
-              RegExp(r'!A(\d+):U').firstMatch(range)?.group(1) ?? '',
+              RegExp(r'!A(\d+):T').firstMatch(range)?.group(1) ?? '',
             ) ??
             (throw StateError('Unexpected values update: $range'));
         tabs[title]![rowNumber - 2] = List<Object?>.from(body['values'][0]);

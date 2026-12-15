@@ -41,6 +41,8 @@ export default function ProfitView({ scope, end, pricing, holdings, readOnly, on
     if (id === FX_HOLDING) { const rate = fxRate(today, pricing); const saved = pricing.prices.filter(price => price.holdingId === FX_HOLDING).sort((a, b) => b.date.localeCompare(a.date))[0]; return rate ? { price: rate, currency: 'THB', date: saved?.date ?? today } : undefined }
     return quoteAt(id, today, pricing)
   }
+  const rate = fxRate(today, pricing)
+  const priceInput = (id: string) => inputs[id] ?? (id === FX_HOLDING && rate ? String(Number(rate.toFixed(6))) : '')
   const filled = priceRows.filter(row => Number(inputs[row.id]) > 0)
   const hasInput = priceRows.some(row => (inputs[row.id] ?? '').trim().length > 0)
   const save = async () => {
@@ -61,7 +63,6 @@ export default function ProfitView({ scope, end, pricing, holdings, readOnly, on
       {line('Realized', summary.realized)}
       {line('Unrealized change', summary.unrealizedChange)}
       {line('Dividends & interest', summary.dividends)}
-      {line('Costs (fees, tax)', -summary.costs)}
       <div className="profit-line total-unrealized"><span>Unrealized now</span><b>{signedThb(summary.unrealized)}</b></div>
     </section>
     {series.length > 1 && <ValueChart points={series} />}
@@ -78,7 +79,7 @@ export default function ProfitView({ scope, end, pricing, holdings, readOnly, on
         const quote = latest(row.id)
         return <label className="price-row" key={row.id}>
           <span><strong>{row.label}</strong><small>{quote ? `${money(quote.price, quote.currency)} · ${shortDate(quote.date)}` : 'No price yet'}</small></span>
-          <input aria-label={`${row.label} price`} disabled={readOnly} inputMode="decimal" placeholder="New price" value={inputs[row.id] ?? ''} onChange={event => setInputs(current => ({ ...current, [row.id]: event.target.value }))} />
+          <input aria-label={`${row.label} price`} disabled={readOnly} inputMode="decimal" placeholder={row.id === FX_HOLDING ? rate ? 'New rate' : 'Enter USD/THB rate' : 'New price'} value={priceInput(row.id)} onChange={event => setInputs(current => ({ ...current, [row.id]: event.target.value }))} />
         </label>
       })}</div>
       {!hasInput && <p className="price-hint">Type a new price for any holding, then save.</p>}

@@ -14,7 +14,7 @@ import type { ReportError } from '../ui/errorDetails'
 import Sheet, { ConfirmDialog } from '../ui/Sheet'
 import {
   buildLegs, firstHoldingOf, currencySymbol, defaultPrice, derivedDraftFx, draftFromGroup, draftFx, emptySide, hasErrors, linkFromAmount, linkToAmount, linkToPrice,
-  newCost, newDraft, num, priceKind, sideThb, validateDraft, type CostDraft, type DraftContext, type EntryMode, type LedgerDraft, type SideDraft,
+  newDraft, num, priceKind, sideThb, validateDraft, type DraftContext, type EntryMode, type LedgerDraft, type SideDraft,
 } from './ledgerDraft'
 
 interface Props {
@@ -91,8 +91,6 @@ export default function LedgerForm({ accounts, holdings, categories, tags, prici
     if (holdingId === '__new__') { setNewHoldingFor(key); return }
     setSide(key, side => withHolding(key, side, holdingId))
   }
-  const setCost = (key: string, change: Partial<CostDraft>) => update(current => ({ ...current, costs: current.costs.map(cost => cost.key === key ? { ...cost, ...change } : cost) }))
-  const costSide = draft.mode === 'add' ? draft.to : draft.from
 
   const save = async () => {
     setSubmitted(true)
@@ -101,8 +99,8 @@ export default function LedgerForm({ accounts, holdings, categories, tags, prici
     try {
       const built = buildLegs(draft, holdings, pricing)
       const legs = built.legs as unknown as Record<string, unknown>[]
-      if (group) await bridge.request('transactions.updateGroup', { groupId: group.groupId, legs, ...(built.fxPrice ? { prices: [built.fxPrice] } : {}) })
-      else await bridge.request('transactions.createGroup', { legs, ...(built.fxPrice ? { prices: [built.fxPrice] } : {}) })
+      if (group) await bridge.request('transactions.updateGroup', { groupId: group.groupId, legs })
+      else await bridge.request('transactions.createGroup', { legs })
       await onSaved(group ? 'Transaction updated.' : 'Transaction saved.', draft.localDate.slice(0, 7))
     } catch (caught) { onError(caught, 'Could not save the transaction.') }
     finally { setSaving(false) }
@@ -215,21 +213,6 @@ export default function LedgerForm({ accounts, holdings, categories, tags, prici
           : <p className="form-hint">No tags yet. Add them in Settings → Manage tags.</p>}
       </section>
 
-      <section className="form-card">
-        <h3 className="card-title">Additional costs <small>fees, tax, shipping…</small></h3>
-        {draft.costs.map(cost => {
-          const error = show(`cost-${cost.key}`) ? errors.costs?.[cost.key] : undefined
-          return <div className="cost-line" key={cost.key}>
-            <div className="field-row">
-              <label className="field"><span>Name</span><input aria-label="Cost label" placeholder="Fee, tax…" value={cost.label} onChange={event => setCost(cost.key, { label: event.target.value })} /></label>
-              <label className="field"><span>Amount ({currencySymbol(holdingOf(costSide.holdingId)?.priceCurrency ?? 'THB').trim()})</span><input aria-invalid={Boolean(error)} aria-label="Cost amount" inputMode="decimal" onBlur={touch(`cost-${cost.key}`)} placeholder="0.00" value={cost.amount} onChange={event => setCost(cost.key, { amount: event.target.value })} /></label>
-            </div>
-            {error && <em className="field-error">{error}</em>}
-            <button className="text-action danger" onClick={() => update(current => ({ ...current, costs: current.costs.filter(item => item.key !== cost.key) }))} type="button">Remove cost</button>
-          </div>
-        })}
-        <button className="text-action" onClick={() => update(current => ({ ...current, costs: [...current.costs, newCost(costSide.holdingId)] }))} type="button">+ Add cost</button>
-      </section>
       {submitted && hasErrors(errors) && <p className="field-error" role="alert">Check the highlighted fields.</p>}
     </Sheet>
     {newHoldingFor && <HoldingForm level={2} accounts={accounts} accountId={draft[newHoldingFor].accountId} busy={creatingHolding} onClose={() => setNewHoldingFor(undefined)} onSave={input => void createHolding(input)} />}

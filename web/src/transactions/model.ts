@@ -23,7 +23,6 @@ export interface TransactionInput {
   unitPrice?: number
   priceCurrency?: string
   evidenceUrl?: string | null
-  costLabel?: string | null
   merchant?: string | null
   taxWithheldAmount?: number
 }
@@ -79,7 +78,6 @@ export default function mapTransaction(value: unknown): Transaction {
     unitPrice: Number.isFinite(Number(row.unitPrice)) ? Number(row.unitPrice) : undefined,
     priceCurrency: typeof row.priceCurrency === 'string' ? row.priceCurrency : undefined,
     evidenceUrl: typeof row.evidenceUrl === 'string' && row.evidenceUrl ? row.evidenceUrl : null,
-    costLabel: typeof row.costLabel === 'string' && row.costLabel ? row.costLabel : null,
     merchant: typeof row.merchant === 'string' && row.merchant ? row.merchant : null,
     createdAt: String(row.createdAt ?? ''),
     updatedAt: String(row.updatedAt ?? ''),

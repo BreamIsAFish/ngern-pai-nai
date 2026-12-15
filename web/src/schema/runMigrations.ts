@@ -2,7 +2,7 @@ import bridge from '../bridge/client'
 import { migrations } from './migrations'
 import type { Migration, Workbook } from './migrations/types'
 
-export const LATEST_SCHEMA_VERSION = 5
+export const LATEST_SCHEMA_VERSION = 6
 
 const readWorkbook = async (): Promise<Workbook> => {
   const sheetNames = await bridge.request('sheet.listTabs', {})
