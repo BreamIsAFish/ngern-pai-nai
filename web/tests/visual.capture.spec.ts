@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { visualQaScreens } from '../src/visual-qa/screens'
+import { visualQaScreens } from '../src/v2/visual-qa/screens'
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -52,7 +52,7 @@ for (const screen of currentVisualQaScreens) {
 }
 
 test('visual QA gallery lists every capture and its route', async ({ page }) => {
-  await page.goto('/visual-qa')
+  await page.goto('/v2/visual-qa')
   await expect(page.getByRole('heading', { name: 'Reference and Playwright captures' })).toBeVisible()
   await expect(page.locator('.visual-qa-card')).toHaveCount(visualQaScreens.length)
   for (const screen of visualQaScreens) {
@@ -63,26 +63,26 @@ test('visual QA gallery lists every capture and its route', async ({ page }) => 
 })
 
 test('restores a trashed spreadsheet and returns to the Home carousel', async ({ page }) => {
-  await page.goto('/?visual=sheet-trash')
+  await page.goto('/v2/?visual=sheet-trash')
   await expect(page.getByRole('heading', { name: 'Your spreadsheet is in the trash' })).toBeVisible()
   await page.getByRole('button', { name: 'Restore spreadsheet' }).click()
   await expect(page.locator('.account-carousel')).toBeVisible()
 })
 
 test('creates a replacement spreadsheet and returns to the Home carousel', async ({ page }) => {
-  await page.goto('/?visual=sheet-trash')
+  await page.goto('/v2/?visual=sheet-trash')
   await page.getByRole('button', { name: 'Create new spreadsheet' }).click()
   await expect(page.locator('.account-carousel')).toBeVisible()
 })
 
 test('opens the production root at the dashboard top', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/v2/')
   await expect(page.locator('.account-carousel')).toBeVisible()
   await expect(page.locator('.activity-row').first()).toBeVisible()
 })
 
 test('pulling down on the Google Sheet page refreshes the account status', async ({ page }) => {
-  await page.goto('/?visual=profile')
+  await page.goto('/v2/?visual=profile')
   await page.getByRole('button', { name: 'Google Sheet' }).click()
 
   const refreshShell = page.locator('.pull-refresh-shell')
@@ -97,7 +97,7 @@ test('pulling down on the Google Sheet page refreshes the account status', async
 })
 
 test('imports a raw MeowJot CSV from the Profile menu in one flow', async ({ page }) => {
-  await page.goto('/?visual=profile')
+  await page.goto('/v2/?visual=profile')
   await page.getByRole('button', { name: /Import from MeowJot/ }).click()
   await expect(page.getByRole('heading', { name: 'Import from MeowJot' })).toBeVisible()
 
@@ -114,7 +114,7 @@ test('imports a raw MeowJot CSV from the Profile menu in one flow', async ({ pag
 })
 
 test('Home month navigation updates quickly and blocks future months', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/v2/')
   const nextMonth = page.getByRole('button', { name: 'Next month' }).first()
   const previousMonth = page.getByRole('button', { name: 'Previous month' }).first()
 
@@ -138,7 +138,7 @@ test('Home month navigation updates quickly and blocks future months', async ({ 
 })
 
 test('opens the month picker from Home and loads the selected month', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/v2/')
   await page.getByRole('button', { name: /Select month/ }).first().click()
   const picker = page.getByRole('dialog', { name: 'Select month' })
   await expect(picker).toBeVisible()
@@ -149,7 +149,7 @@ test('opens the month picker from Home and loads the selected month', async ({ p
 })
 
 test('Summary month navigation updates the month and blocks future months', async ({ page }) => {
-  await page.goto('/?visual=summary')
+  await page.goto('/v2/?visual=summary')
   const previousMonth = page.getByRole('button', { name: 'Previous month' })
   const nextMonth = page.getByRole('button', { name: 'Next month' })
 
@@ -162,19 +162,19 @@ test('Summary month navigation updates the month and blocks future months', asyn
 })
 
 test('keeps the snapped account card and activity list within the phone width', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/v2/')
   await expect(page.locator('.account-card.selected')).toBeVisible()
   expect(await page.locator('.activity').evaluate(element => element.getBoundingClientRect().right)).toBeLessThanOrEqual(414)
 })
 
 test('shows grouped ledger transfers as not counted', async ({ page }) => {
-  await page.goto('/?visual=home-dashboard')
+  await page.goto('/v2/?visual=home-dashboard')
   await expect(page.locator('.activity')).toBeVisible()
   await expect(page.locator('.ledger-totals')).toContainText('Spent')
 })
 
 test('keeps month labels fully visible and Home month arrows usable', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/v2/')
   const previousMonth = page.getByRole('button', { name: 'Previous month' }).first()
   const nextMonth = page.getByRole('button', { name: 'Next month' }).first()
   const monthText = page.locator('.month-nav .month-label-button strong')
@@ -192,7 +192,7 @@ test('keeps month labels fully visible and Home month arrows usable', async ({ p
 })
 
 test('keeps the floating Home navigation fixed and the last entry clear of its actions', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/v2/')
   const navigation = page.getByRole('navigation', { name: 'Main' })
   const initialBottom = await navigation.evaluate((element) => Math.round(element.getBoundingClientRect().bottom))
   expect(initialBottom).toBe(await page.evaluate(() => window.innerHeight - 24))
@@ -211,7 +211,7 @@ test('keeps the floating Home navigation fixed and the last entry clear of its a
 })
 
 test('accepts Thai text in categories, tags, and transaction notes', async ({ page }) => {
-  await page.goto('/?visual=categories-expense')
+  await page.goto('/v2/?visual=categories-expense')
   await expect.poll(() => page.evaluate(() => document.fonts.check('16px "Ngern Pai Nai Thai"', 'ภาษาไทย'))).toBe(true)
   await page.getByRole('button', { name: 'Add category' }).click()
   const categoryEditor = page.locator('.manager-editor')
@@ -219,14 +219,14 @@ test('accepts Thai text in categories, tags, and transaction notes', async ({ pa
   await categoryEditor.getByRole('button', { name: 'Add category' }).click()
   await expect(page.getByText('อาหารและเครื่องดื่ม')).toBeVisible()
 
-  await page.goto('/?visual=tags')
+  await page.goto('/v2/?visual=tags')
   await page.getByRole('button', { name: 'Add tag' }).click()
   const tagEditor = page.locator('.tag-editor')
   await tagEditor.getByPlaceholder('Tag name, up to 20 characters').fill('รายเดือนพิเศษ')
   await tagEditor.getByRole('button', { name: 'Save tag' }).click()
   await expect(page.getByText('รายเดือนพิเศษ')).toBeVisible()
 
-  await page.goto('/?visual=add-expense')
+  await page.goto('/v2/?visual=add-expense')
   const form = page.getByRole('dialog', { name: 'Add transaction' })
   await form.getByLabel('Remove from quantity').fill('120')
   await form.getByLabel('Note').fill('ข้าวกลางวันกับแม่')
@@ -243,7 +243,7 @@ test('shows configured images on expense and income category screens', async ({ 
     })
   })
 
-  for (const [route, count] of [['/?visual=categories-expense', 15], ['/?visual=categories-income', 6]] as const) {
+  for (const [route, count] of [['/v2/?visual=categories-expense', 15], ['/v2/?visual=categories-income', 6]] as const) {
     await page.goto(route)
     await expect(page.locator('[data-visual-ready="true"]')).toBeVisible()
     const images = page.locator('[data-category-icon-source="image"]')
@@ -271,7 +271,7 @@ test('shows configured images on expense and income category screens', async ({ 
 
 test('uses the built-in category icon when configured images fail', async ({ page }) => {
   await page.route('https://raw.githubusercontent.com/**', (route) => route.abort())
-  await page.goto('/?visual=categories-expense')
+  await page.goto('/v2/?visual=categories-expense')
   await expect(page.locator('[data-visual-ready="true"]')).toBeVisible()
 
   await expect(page.locator('[data-category-icon-source="fallback"]')).toHaveCount(15)
@@ -279,7 +279,7 @@ test('uses the built-in category icon when configured images fail', async ({ pag
 })
 
 test('uses each category breakdown color in the pie chart', async ({ page }) => {
-  await page.goto('/?visual=summary')
+  await page.goto('/v2/?visual=summary')
   await expect(page.locator('[data-visual-ready="true"]')).toBeVisible()
   await page.getByRole('button', { name: 'Previous month' }).click()
   await expect(page.getByRole('button', { name: 'Select month, Nov 2026' })).toBeVisible()
@@ -301,7 +301,7 @@ test('uses each category breakdown color in the pie chart', async ({ page }) => 
 
 test('follows the system theme and saves explicit changes across pages and reloads', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
-  await page.goto('/?visual=home-dashboard')
+  await page.goto('/v2/?visual=home-dashboard')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
@@ -317,7 +317,7 @@ test('follows the system theme and saves explicit changes across pages and reloa
 })
 
 test('opens a Summary category to list its entries and returns to Summary', async ({ page }) => {
-  await page.goto('/?visual=summary')
+  await page.goto('/v2/?visual=summary')
   await expect(page.locator('[data-visual-ready="true"]')).toBeVisible()
   await page.getByRole('button', { name: 'Previous month' }).click()
   await expect(page.getByRole('button', { name: 'Select month, Nov 2026' })).toBeVisible()

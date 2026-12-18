@@ -8,6 +8,7 @@ const aiResponseLogPath = resolve(dirname(fileURLToPath(import.meta.url)), '../l
 let aiResponseLogWrites = Promise.resolve()
 
 export default defineConfig({
+  base: '/',
   plugins: [
     react(),
     {
@@ -50,7 +51,23 @@ export default defineConfig({
   ],
   // The iPhone test build loads the preview by the Mac's Bonjour name (<name>.local), which survives IP changes.
   preview: { allowedHosts: ['.local'] },
+  build: {
+    rollupOptions: {
+      output: {
+        entryFileNames: (chunk) => {
+          const moduleIds = chunk.moduleIds.join('\n')
+          const version = moduleIds.includes('/src/v1/') && !moduleIds.includes('/src/v2/') ? 'v1-' : moduleIds.includes('/src/v2/') && !moduleIds.includes('/src/v1/') ? 'v2-' : ''
+          return `assets/${version}[name]-[hash].js`
+        },
+        chunkFileNames: (chunk) => {
+          const moduleIds = chunk.moduleIds.join('\n')
+          const version = moduleIds.includes('/src/v1/') && !moduleIds.includes('/src/v2/') ? 'v1-' : moduleIds.includes('/src/v2/') && !moduleIds.includes('/src/v1/') ? 'v2-' : ''
+          return `assets/${version}[name]-[hash].js`
+        },
+      },
+    },
+  },
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/v1/**/*.test.ts', 'src/v2/**/*.test.ts'],
   },
 })

@@ -24,6 +24,25 @@ Map<String, dynamic> transferPayload(String source) => {
 };
 
 void main() {
+  test('reports ledger v2 native capabilities', () async {
+    final controller = BridgeController(
+      auth: GoogleAuthService(),
+      sheets: _RecordingSheets(),
+    );
+    final response = await controller.handleMessage(
+      jsonEncode({
+        'id': 'capabilities',
+        'operation': 'app.capabilities',
+        'payload': <String, Object?>{},
+      }),
+    );
+
+    expect(response.toJson()['data'], {
+      'ledgerVersion': 2,
+      'configuredSheetTitle': SheetsGateway.spreadsheetName,
+    });
+  });
+
   for (final source in ['manual', 'receipt_ai']) {
     test(
       'saves a $source expense changed to transfer through the bridge',
@@ -218,7 +237,7 @@ class _RecordingSheets extends SheetsGateway {
   int schemaVersion = 4;
 
   @override
-  Future<Map<String, Object?>> schemaInfo() async => {
+  Future<Map<String, Object?>> schemaInfo({bool forceRefresh = false}) async => {
     'version': schemaVersion,
     'latest': 4,
   };

@@ -1,20 +1,6 @@
-import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import App from './app/App'
-import VisualQaPage from './visual-qa/VisualQaPage'
-import './style.css'
-import { initializeTheme } from './theme/useTheme'
 
-initializeTheme()
+const root = createRoot(document.getElementById('app')!)
+const version = window.location.pathname.startsWith('/v2') ? 'v2' : 'v1'
 
-if (import.meta.env.DEV) {
-  void import('vconsole').then(({ default: VConsole }) => {
-    new VConsole()
-  })
-}
-
-createRoot(document.getElementById('app')!).render(
-  <StrictMode>
-    {window.location.pathname === '/visual-qa' ? <VisualQaPage /> : <App />}
-  </StrictMode>,
-)
+void (version === 'v2' ? import('./v2/main') : import('./v1/main')).then(({ mount }) => mount(root))

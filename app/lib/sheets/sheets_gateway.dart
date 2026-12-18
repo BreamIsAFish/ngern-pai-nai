@@ -119,6 +119,7 @@ class SheetsGateway {
   final Set<String> _validatedHeaders = {};
   Set<String>? _cachedTabTitles;
   int? _cachedSchemaVersion;
+  String? _cachedSpreadsheetTitle;
 
   @visibleForTesting
   static Future<T> retryRead<T>(
@@ -200,6 +201,7 @@ class SheetsGateway {
   ) async {
     if (_cachedTabTitles != null) {
       return sheets.Spreadsheet(
+        properties: sheets.SpreadsheetProperties(title: _cachedSpreadsheetTitle),
         sheets: [
           for (final entry in _cachedSheetIds.entries)
             sheets.Sheet(
@@ -223,6 +225,7 @@ class SheetsGateway {
   }
 
   void _cacheMetadata(sheets.Spreadsheet metadata) {
+    _cachedSpreadsheetTitle = metadata.properties?.title;
     _cachedTabTitles =
         metadata.sheets
             ?.map((sheet) => sheet.properties?.title)
@@ -280,15 +283,22 @@ class SheetsGateway {
       if (tabs.contains(tab)) "'$tab'!A2:ZZ",
   ];
 
-  Future<Map<String, Object?>> schemaInfo() => _schemaInfo(forceRefresh: false);
+  Future<Map<String, Object?>> schemaInfo({bool forceRefresh = false}) =>
+      _schemaInfo(forceRefresh: forceRefresh);
 
   Future<Map<String, Object?>> _schemaInfo({required bool forceRefresh}) async {
     if (!forceRefresh && _cachedSchemaVersion != null) {
       return {
         'version': _cachedSchemaVersion,
         'latest': int.parse(schemaVersion),
+        if (_cachedSpreadsheetTitle != null) 'title': _cachedSpreadsheetTitle,
         'locked': false,
       };
+    }
+    if (forceRefresh) {
+      _cachedTabTitles = null;
+      _cachedSheetIds.clear();
+      _cachedSpreadsheetTitle = null;
     }
     final id = await _requireSpreadsheetId();
     final client = await _auth.authenticatedClient();
@@ -302,6 +312,7 @@ class SheetsGateway {
         return {
           'version': null,
           'latest': int.parse(schemaVersion),
+          if (spreadsheet.properties?.title != null) 'title': spreadsheet.properties!.title,
           'locked': false,
         };
       }
@@ -332,6 +343,7 @@ class SheetsGateway {
       return {
         'version': int.tryParse(metadata['schema_version'] ?? ''),
         'latest': int.parse(schemaVersion),
+        if (spreadsheet.properties?.title != null) 'title': spreadsheet.properties!.title,
         'locked': locked,
         if (locked) 'lockedAt': activeLockAt,
         if (activeLockToken != null) 'lockToken': activeLockToken,

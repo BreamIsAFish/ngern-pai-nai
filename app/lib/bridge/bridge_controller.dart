@@ -190,6 +190,10 @@ class BridgeController {
 
   Future<Object?> _route(BridgeRequest request) async {
     return switch (request.operation) {
+      'app.capabilities' => {
+        'ledgerVersion': 2,
+        'configuredSheetTitle': SheetsGateway.spreadsheetName,
+      },
       'app.getStatus' => _status(),
       'google.signIn' => _signIn(),
       'google.disconnect' => _disconnect(),
@@ -198,7 +202,7 @@ class BridgeController {
       'sheet.createReplacement' => _createReplacementSheet(),
       'sheet.resetTransactions' => _resetTransactions(),
       'testData.clear' => _clearTestData(),
-      'schema.getInfo' => _sheets.schemaInfo(),
+      'schema.getInfo' => _sheets.schemaInfo(forceRefresh: true),
       'schema.acquireLock' => _acquireSchemaLock(),
       'schema.releaseLock' => _releaseSchemaLock(request.payload),
       'schema.setVersion' => _setSchemaVersion(request.payload),
