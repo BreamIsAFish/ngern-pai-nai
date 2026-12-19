@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-06T05:00:00.000Z'))
   await page.setViewportSize({ width: 402, height: 874 })
-  await page.goto('/v2/')
+  await page.goto('/')
   await page.addStyleTag({ content: '.vc-switch, #__vconsole { display: none !important; }' })
 })
 
@@ -436,7 +436,7 @@ test('editing a Remove into a Move reduces spending and adds to Cash', async ({ 
 })
 
 test('a failed add keeps the form and does not add a row', async ({ page }) => {
-  await page.goto('/v2/?visual=add-expense-create-error')
+  await page.goto('/?visual=add-expense-create-error')
   await page.addStyleTag({ content: '.vc-switch, #__vconsole { display: none !important; }' })
   const form = page.getByRole('dialog', { name: 'Add transaction' })
   await expect(form).toBeVisible()
@@ -452,7 +452,7 @@ test('a failed add keeps the form and does not add a row', async ({ page }) => {
 })
 
 test('a failed delete keeps the transaction listed', async ({ page }) => {
-  await page.goto('/v2/?visual=edit-transaction-delete-error')
+  await page.goto('/?visual=edit-transaction-delete-error')
   await page.addStyleTag({ content: '.vc-switch, #__vconsole { display: none !important; }' })
   const form = page.getByRole('dialog', { name: 'Edit transaction' })
   await expect(form).toBeVisible()

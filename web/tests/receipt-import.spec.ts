@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-06T06:00:00.000Z'))
-  await page.goto('/v2/')
+  await page.goto('/')
   await page.addStyleTag({ content: '.vc-switch, #__vconsole { display: none !important; }' })
 })
 

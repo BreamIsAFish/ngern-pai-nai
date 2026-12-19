@@ -5,11 +5,11 @@ for (const nativeDetails of [false, true]) {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await page.clock.setFixedTime(new Date('2026-11-20T12:00:00.000Z'))
     // Exercise real serialization and response handling, mocking only Flutter's transport.
-    await page.route('**/src/v2/bridge/client.ts**', (route) => route.fulfill({
+    await page.route('**/src/bridge/client.ts**', (route) => route.fulfill({
       contentType: 'application/javascript',
       body: `
-        import createMockBridge from '/src/v2/bridge/createMockBridge.ts';
-        import createNativeBridge from '/src/v2/bridge/createNativeBridge.ts';
+        import createMockBridge from '/src/bridge/createMockBridge.ts';
+        import createNativeBridge from '/src/bridge/createNativeBridge.ts';
         const mock = createMockBridge();
         window.FlutterBridge = { postMessage(message) {
           const request = JSON.parse(message);
@@ -22,11 +22,11 @@ for (const nativeDetails of [false, true]) {
             : mock.request(request.operation, request.payload).then(data => ({ id: request.id, ok: true, data }));
           result.then(response => window.NgernPaiNaiBridge.receive(JSON.stringify(response)));
         } };
-        export function setV2SheetWriteAllowed() {}
+        export function setSheetWriteAllowed() {}
         export default createNativeBridge();
       `,
     }))
-    await page.goto('/v2/')
+    await page.goto('/')
     await page.addStyleTag({ content: '.vc-switch, #__vconsole { display: none !important; }' })
     await page.getByRole('button', { name: 'Previous month' }).waitFor()
     await page.locator('.activity-row').filter({ hasText: 'Grab' }).click()
@@ -104,7 +104,7 @@ for (const clipboard of ['unavailable', 'rejected', 'both-fail', 'fallback-throw
       if (mode === 'both-fail') document.execCommand = () => false
       if (mode === 'fallback-throws') document.execCommand = () => { throw new Error('Unsupported') }
     }, clipboard)
-    await page.goto('/v2/?visual=edit-transaction-update-error')
+    await page.goto('/?visual=edit-transaction-update-error')
     await page.addStyleTag({ content: '.vc-switch, #__vconsole { display: none !important; }' })
     await page.getByRole('dialog', { name: 'Edit transaction' }).getByRole('button', { name: 'Save', exact: true }).click()
     await page.getByRole('alert').getByRole('button', { name: /Tap for details/ }).click()
@@ -129,13 +129,13 @@ for (const clipboard of ['unavailable', 'rejected', 'both-fail', 'fallback-throw
 for (const operation of ['transactions.create', 'transactions.update']) {
   test(`shows the Thai duplicate-receipt message and retains diagnostics for ${operation}`, async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-12-06T05:00:00.000Z'))
-    await page.route('**/src/v2/bridge/client.ts**', (route) => route.fulfill({
+    await page.route('**/src/bridge/client.ts**', (route) => route.fulfill({
       contentType: 'application/javascript',
       body: `
-        import createMockBridge from '/src/v2/bridge/createMockBridge.ts';
-        import { BridgeRequestError } from '/src/v2/bridge/createNativeBridge.ts';
+        import createMockBridge from '/src/bridge/createMockBridge.ts';
+        import { BridgeRequestError } from '/src/bridge/createNativeBridge.ts';
         const mock = createMockBridge();
-        export function setV2SheetWriteAllowed() {}
+        export function setSheetWriteAllowed() {}
         export default { request(operation, payload) {
           // Legacy ops and the account-first group ops (createGroup/updateGroup) share the error path.
           if (operation.startsWith('${operation}')) return Promise.reject(new BridgeRequestError(
@@ -145,7 +145,7 @@ for (const operation of ['transactions.create', 'transactions.update']) {
         } };
       `,
     }))
-    await page.goto(operation === 'transactions.create' ? '/v2/?visual=add-expense' : '/v2/?visual=edit-transaction')
+    await page.goto(operation === 'transactions.create' ? '/?visual=add-expense' : '/?visual=edit-transaction')
     await page.addStyleTag({ content: '.vc-switch, #__vconsole { display: none !important; }' })
     const form = page.getByRole('dialog', { name: operation === 'transactions.create' ? 'Add transaction' : 'Edit transaction' })
     if (operation === 'transactions.create') {
