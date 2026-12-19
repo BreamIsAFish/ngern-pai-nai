@@ -5,11 +5,4 @@
     "directory": "./dist",
     "not_found_handling": "single-page-application",
   },
-  // Test site built from the `dev` branch: `npx wrangler deploy --env dev` deploys the separate
-  // "ngern-pai-nai-dev" Worker, so it can never overwrite production.
-  "env": {
-    "dev": {
-      "name": "ngern-pai-nai-dev",
-    },
-  },
 }
