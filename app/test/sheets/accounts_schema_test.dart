@@ -11,17 +11,32 @@ import 'package:ngern_pai_nai/storage/spreadsheet_store.dart';
 
 void main() {
   test(
-    'migrates a real v4 workbook through the native Sheets API sequence',
+    'reports test-only schema versions as unsupported without translating them',
+    () async {
+      final transport = _SchemaTransport();
+      transport.tabs['_Metadata']![1] = ['schema_version', '5'];
+      final gateway = SheetsGateway(auth: _Auth(transport), store: _Store());
+
+      final info = await gateway.schemaInfo();
+
+      expect(info['version'], isNull);
+      expect(
+        info['unsupportedMessage'],
+        "This sheet was made by a test build and can't be upgraded",
+      );
+    },
+  );
+
+  test(
+    'keeps a v1 workbook intact until the web migration and writes format v2',
     () async {
       final transport = _SchemaTransport();
       final gateway = SheetsGateway(auth: _Auth(transport), store: _Store());
 
-      transport.tabs['_Metadata']![1][1] = '5';
-      expect((await gateway.schemaInfo())['version'], 5);
-      transport.tabs['_Metadata']![1][1] = '4';
+      transport.tabs['_Metadata']![1] = ['schema_version', '3'];
       await gateway.bootstrap();
       final info = await gateway.schemaInfo();
-      expect(info['version'], 4);
+      expect(info['version'], 1);
       final lock = await gateway.acquireSchemaLock();
       expect(lock['acquired'], isTrue);
       final lockToken = lock['lockToken'] as String;
@@ -33,10 +48,12 @@ void main() {
       expect(backup, contains('backup'));
       final names = await gateway.listTabs();
       final before = await gateway.readWorkbook(names);
-      expect(before['Accounts']!.first, _v4AccountHeaders);
-      expect(before['Transactions_2026_12']!.first, _v4TransactionHeaders);
+      expect(
+        before['Transactions_2026_12']!.first,
+        SheetsGateway.legacyTransactionHeaders,
+      );
 
-      // Hand-built v6 workbook shape after the web migrations.
+      // Hand-built v2 workbook shape after the web migration.
       final migrated = <String, List<List<String>>>{
         for (final name in names) name: before[name]!,
         'Transactions_2026_12': [
@@ -71,10 +88,10 @@ void main() {
         'Holdings': [SheetsGateway.holdingHeaders],
       };
       await gateway.writeWorkbook(migrated);
-      await gateway.setSchemaVersion(6);
+      await gateway.setSchemaVersion(2);
       await gateway.releaseSchemaLock(lockToken);
 
-      expect(transport.tabs['_Metadata']![1], ['schema_version', '6']);
+      expect(transport.tabs['_Metadata']!.last, ['format_version', '2']);
       for (final entry in migrated.entries) {
         if (entry.key == '_Metadata') continue;
         expect(transport.tabs[entry.key], entry.value);
@@ -108,14 +125,6 @@ const _v4TransactionHeaders = [
   'date_inferred',
   'created_at',
   'updated_at',
-  'group_id',
-  'direction',
-  'account_id',
-  'holding_id',
-  'qty',
-  'unit_price',
-  'price_currency',
-  'evidence_url',
 ];
 const _v4AccountHeaders = [
   'account_id',
@@ -173,14 +182,6 @@ class _SchemaTransport {
         'false',
         '2026-12-01T09:00:00Z',
         '2026-12-01T09:00:00Z',
-        'group-1',
-        '',
-        'cash',
-        '',
-        '',
-        '',
-        'THB',
-        '',
       ],
     ],
     'Accounts': [
@@ -224,6 +225,7 @@ class _SchemaTransport {
               'properties': {
                 'title': tabs.keys.elementAt(index),
                 'sheetId': index,
+                'gridProperties': {'rowCount': 1000, 'columnCount': 26},
               },
             },
         ],
@@ -251,6 +253,22 @@ class _SchemaTransport {
         final change = item as Map<String, dynamic>;
         final add = change['addSheet'] as Map<String, dynamic>?;
         if (add != null) tabs[add['properties']['title'] as String] = [];
+        final update = change['updateCells'] as Map<String, dynamic>?;
+        if (update != null) {
+          final sheetId =
+              (update['range'] as Map<String, dynamic>)['sheetId'] as int;
+          final title = tabs.keys.elementAt(sheetId);
+          tabs[title] = [
+            for (final row in update['rows'] as List)
+              [
+                for (final cell
+                    in (row as Map<String, dynamic>)['values'] as List)
+                  ((cell as Map<String, dynamic>)['userEnteredValue']
+                          as Map<String, dynamic>?)?['stringValue'] ??
+                      '',
+              ],
+          ];
+        }
       }
       return _json({});
     }

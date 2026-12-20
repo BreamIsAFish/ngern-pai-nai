@@ -1,4 +1,4 @@
-import type { Migration, Workbook } from './types'
+import type { Migration, Workbook } from '../types'
 
 const legHeaders = ['group_id', 'direction', 'account_id', 'holding_id', 'qty', 'unit_price', 'price_currency', 'evidence_url']
 const accountsHeader = ['account_id', 'name', 'base_currency', 'in_default_boundary', 'order', 'archived']
@@ -15,10 +15,7 @@ const uuid = (seed: string) => {
 }
 const rowType = (row: string[], header: string[]) => byText(row, header, 'type').toLowerCase()
 
-export const accountsV1: Migration = {
-  from: 3,
-  to: 4,
-  up(wb) {
+const addAccounts = (wb: Workbook) => {
     const sheets = Object.fromEntries(Object.entries(wb.sheets).map(([key, rows]) => [key, rows.map(row => [...row])]))
     const hasLegacyTransactions = Object.entries(sheets).some(([name, rows]) => name.startsWith('Transactions_') && rows.slice(1).some(row => row.some(Boolean)))
     sheets.Accounts ??= [accountsHeader, ...(hasLegacyTransactions ? [legacyAccount] : [])]
@@ -70,22 +67,93 @@ export const accountsV1: Migration = {
       rows.push(...appended)
     }
     return { sheets, migrationReport: { messages } }
+}
+
+const v5TransactionHeaders = ['id', 'group_id', 'date', 'time', 'direction', 'account_id', 'holding_id', 'qty', 'unit_price', 'price_currency', 'category', 'tag', 'note', 'cost_label', 'merchant', 'transaction_number', 'evidence_url', 'source', 'date_inferred', 'created_at', 'updated_at']
+const transactionHeaders = [...v5TransactionHeaders.slice(0, 13), ...v5TransactionHeaders.slice(14)]
+const field = (row: string[], header: string[], key: string) => row[header.indexOf(key)] ?? ''
+
+const cleanColumns = (workbook: Workbook): Workbook => {
+  const sheets = Object.fromEntries(Object.entries(workbook.sheets).map(([name, rows]) => [name, rows.map(row => [...row])]))
+  for (const [name, rows] of Object.entries(sheets)) {
+    if (!name.startsWith('Transactions_')) continue
+    if (!rows.length) { rows.push(v5TransactionHeaders); continue }
+    const header = rows[0]
+    rows[0] = v5TransactionHeaders
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i]
+      const type = field(row, header, 'type')
+      const legacy = !field(row, header, 'direction') || !field(row, header, 'account_id') || !field(row, header, 'holding_id') || !field(row, header, 'qty') || !field(row, header, 'unit_price')
+      rows[i] = [
+        field(row, header, 'id'), field(row, header, 'group_id') || field(row, header, 'id'),
+        field(row, header, 'date'), field(row, header, 'time'),
+        legacy ? type === 'income' ? 'ADD' : 'REMOVE' : field(row, header, 'direction'),
+        legacy ? 'kbank' : field(row, header, 'account_id'),
+        legacy ? 'kbank-cash-thb' : field(row, header, 'holding_id'),
+        legacy ? field(row, header, 'amount') : field(row, header, 'qty'),
+        legacy ? '1' : field(row, header, 'unit_price'),
+        legacy ? 'THB' : field(row, header, 'price_currency'),
+        type === 'transfer' ? 'Transfer' : field(row, header, 'category'),
+        field(row, header, 'tag'), field(row, header, 'note'),
+        field(row, header, 'destination').startsWith('cost:') ? field(row, header, 'destination').slice(5) || 'Fee' : '',
+        field(row, header, 'destination').startsWith('cost:') ? '' : field(row, header, 'destination'),
+        field(row, header, 'transaction_number'), field(row, header, 'evidence_url'), field(row, header, 'source'),
+        field(row, header, 'date_inferred'), field(row, header, 'created_at'), field(row, header, 'updated_at'),
+      ]
+    }
+  }
+  const holdings = sheets.Holdings
+  if (holdings?.length) {
+    const header = holdings[0]
+    sheets.Holdings = [
+      ['holding_id', 'account_id', 'name', 'unit', 'price_currency', 'archived', 'track_profit'],
+      ...holdings.slice(1).map(row => [
+        field(row, header, 'holding_id'), field(row, header, 'account_id'),
+        field(row, header, 'name') || field(row, header, 'symbol'), field(row, header, 'unit'),
+        field(row, header, 'price_currency'), field(row, header, 'archived'), field(row, header, 'track_profit'),
+      ]),
+    ]
+  }
+  return { sheets }
+}
+
+const dropCostLabel = (workbook: Workbook): Workbook => {
+  const sheets = Object.fromEntries(Object.entries(workbook.sheets).map(([name, rows]) => [name, rows.map(row => [...row])]))
+  for (const [name, rows] of Object.entries(sheets)) {
+    if (!name.startsWith('Transactions_') || !rows.length) continue
+    const costLabelIndex = rows[0].indexOf('cost_label')
+    if (costLabelIndex < 0) continue
+    rows[0] = transactionHeaders
+    for (let i = 1; i < rows.length; i++) rows[i].splice(costLabelIndex, 1)
+  }
+  return { sheets }
+}
+
+export const v2: Migration = {
+  from: 1,
+  to: 2,
+  up(workbook) {
+    const accounts = addAccounts(workbook)
+    return { ...dropCostLabel(cleanColumns({ sheets: accounts.sheets })), migrationReport: accounts.migrationReport }
   },
-  down(wb) {
-    const sheets = Object.fromEntries(Object.entries(wb.sheets).map(([key, rows]) => [key, rows.map(row => [...row])]))
+  down(workbook) {
+    const sheets = Object.fromEntries(Object.entries(workbook.sheets).map(([name, rows]) => [name, rows.map(row => [...row])]))
     for (const [name, rows] of Object.entries(sheets)) {
       if (!name.startsWith('Transactions_') || !rows.length) continue
       const header = rows[0]
       const sourceIndex = header.indexOf('source')
       const idIndex = header.indexOf('id')
       const groupIndex = header.indexOf('group_id')
-      const filtered = rows.slice(1).filter(row => !(row[sourceIndex] === 'migration_v4' && row[idIndex] !== row[groupIndex]))
-      sheets[name] = [header.slice(0, 14), ...filtered.map(row => row.slice(0, 14))]
+      const originalHeader = ['id','date','time','type','category','tag','amount','note','destination','transaction_number','source','date_inferred','created_at','updated_at']
+      sheets[name] = [originalHeader, ...rows.slice(1).filter(row => !(row[sourceIndex] === 'migration_v4' && row[idIndex] !== row[groupIndex])).map(row => [
+        field(row, header, 'id'), field(row, header, 'date'), field(row, header, 'time'),
+        field(row, header, 'category') === 'Transfer' ? 'transfer' : field(row, header, 'direction') === 'ADD' ? 'income' : 'expense', field(row, header, 'category'),
+        field(row, header, 'tag'), String((Number(field(row, header, 'qty')) || 0) * (Number(field(row, header, 'unit_price')) || 0)),
+        field(row, header, 'note'), field(row, header, 'merchant'), field(row, header, 'transaction_number'),
+        field(row, header, 'source'), field(row, header, 'date_inferred'), field(row, header, 'created_at'), field(row, header, 'updated_at'),
+      ])]
     }
     delete sheets.Accounts; delete sheets.Holdings; delete sheets.Prices
     return { sheets }
   },
 }
-
-export type AccountsV1Workbook = ReturnType<typeof accountsV1.up>
-export const isWorkbook = (value: Workbook): value is Workbook => Boolean(value && value.sheets)

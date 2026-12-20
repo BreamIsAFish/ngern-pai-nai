@@ -34,8 +34,8 @@ class SheetsGateway {
   static const categoriesSheet = 'Categories';
   static const tagsSheet = 'Tags';
   static const metadataSheet = '_Metadata';
-  static const latestSchemaVersion = 6;
-  static const schemaVersion = '$latestSchemaVersion';
+  static const latestFormatVersion = 2;
+  static const schemaVersion = '$latestFormatVersion';
   static const legacyTransactionHeaders = [
     'id',
     'date',
@@ -119,6 +119,7 @@ class SheetsGateway {
   final Set<String> _validatedHeaders = {};
   Set<String>? _cachedTabTitles;
   int? _cachedSchemaVersion;
+  bool _cachedUnsupportedTestSchema = false;
   String? _cachedSpreadsheetTitle;
 
   @visibleForTesting
@@ -201,7 +202,9 @@ class SheetsGateway {
   ) async {
     if (_cachedTabTitles != null) {
       return sheets.Spreadsheet(
-        properties: sheets.SpreadsheetProperties(title: _cachedSpreadsheetTitle),
+        properties: sheets.SpreadsheetProperties(
+          title: _cachedSpreadsheetTitle,
+        ),
         sheets: [
           for (final entry in _cachedSheetIds.entries)
             sheets.Sheet(
@@ -312,7 +315,8 @@ class SheetsGateway {
         return {
           'version': null,
           'latest': int.parse(schemaVersion),
-          if (spreadsheet.properties?.title != null) 'title': spreadsheet.properties!.title,
+          if (spreadsheet.properties?.title != null)
+            'title': spreadsheet.properties!.title,
           'locked': false,
         };
       }
@@ -339,11 +343,22 @@ class SheetsGateway {
         metadata[key] = value;
       }
       final locked = activeLockAt != null;
-      _cachedSchemaVersion = int.tryParse(metadata['schema_version'] ?? '');
+      final formatVersion = int.tryParse(metadata['format_version'] ?? '');
+      final legacyVersion = int.tryParse(metadata['schema_version'] ?? '');
+      _cachedUnsupportedTestSchema =
+          formatVersion == null &&
+          legacyVersion != null &&
+          legacyVersion >= 4 &&
+          legacyVersion <= 6;
+      _cachedSchemaVersion = formatVersion ?? (legacyVersion == 3 ? 1 : null);
       return {
-        'version': int.tryParse(metadata['schema_version'] ?? ''),
+        'version': _cachedSchemaVersion,
+        if (_cachedUnsupportedTestSchema)
+          'unsupportedMessage':
+              "This sheet was made by a test build and can't be upgraded",
         'latest': int.parse(schemaVersion),
-        if (spreadsheet.properties?.title != null) 'title': spreadsheet.properties!.title,
+        if (spreadsheet.properties?.title != null)
+          'title': spreadsheet.properties!.title,
         'locked': locked,
         if (locked) 'lockedAt': activeLockAt,
         if (activeLockToken != null) 'lockToken': activeLockToken,
@@ -423,7 +438,7 @@ class SheetsGateway {
     if (version < 0 || version > int.parse(schemaVersion)) {
       throw const FormatException('Invalid schema version.');
     }
-    await _writeMetadataValue('schema_version', '$version');
+    await _writeMetadataValue('format_version', '$version');
     _cachedSchemaVersion = version;
   }
 
@@ -552,40 +567,169 @@ class SheetsGateway {
     }
   }
 
-  Future<void> writeWorkbook(Map<String, List<List<String>>> workbook) async {
+  Future<void> writeWorkbook(
+    Map<String, List<List<String>>> workbook, {
+    List<String> deleteSheets = const [],
+  }) async {
     final id = await _requireSpreadsheetId();
     final client = await _auth.authenticatedClient();
     try {
       final api = sheets.SheetsApi(client);
-      final spreadsheet = await _spreadsheetMetadata(api, id);
-      final titles =
-          spreadsheet.sheets
-              ?.map((s) => s.properties?.title)
-              .whereType<String>()
-              .toSet() ??
-          <String>{};
-      for (final entry in workbook.entries) {
-        if (!titles.contains(entry.key)) await _addSheet(api, id, entry.key);
-        // A bare sheet name covers the whole grid; A:ZZ fails on 26-column tabs.
-        final range = "'${entry.key.replaceAll("'", "''")}'";
-        await api.spreadsheets.values.clear(
-          sheets.ClearValuesRequest(),
-          id,
-          range,
-        );
-        if (entry.value.isNotEmpty) {
-          await api.spreadsheets.values.update(
-            sheets.ValueRange(values: entry.value),
+      final spreadsheet = await retryRead(() => api.spreadsheets.get(id));
+      _cacheMetadata(spreadsheet);
+      final requests = buildWorkbookWriteRequests(
+        spreadsheet,
+        workbook,
+        deleteSheets: deleteSheets,
+      );
+      var delay = const Duration(seconds: 1);
+      for (var attempt = 0; ; attempt++) {
+        try {
+          await api.spreadsheets.batchUpdate(
+            sheets.BatchUpdateSpreadsheetRequest(requests: requests),
             id,
-            range,
-            valueInputOption: 'RAW',
           );
+          break;
+        } catch (error) {
+          if (!_isRetryableWorkbookWriteError(error) || attempt == 4) rethrow;
+          await Future<void>.delayed(delay);
+          delay *= 2;
         }
-        _cachedTables.remove(entry.key);
       }
+      for (final title in workbook.keys) {
+        _cachedTables.remove(title);
+      }
+      _invalidateMetadata();
     } finally {
       client.close();
     }
+  }
+
+  @visibleForTesting
+  static List<sheets.Request> buildWorkbookWriteRequests(
+    sheets.Spreadsheet spreadsheet,
+    Map<String, List<List<String>>> workbook, {
+    List<String> deleteSheets = const [],
+  }) {
+    final existing = <String, sheets.Sheet>{
+      for (final sheet in spreadsheet.sheets ?? const <sheets.Sheet>[])
+        if (sheet.properties?.title != null) sheet.properties!.title!: sheet,
+    };
+    var nextSheetId =
+        (spreadsheet.sheets ?? const <sheets.Sheet>[])
+            .map((sheet) => sheet.properties?.sheetId ?? 0)
+            .fold<int>(0, (left, right) => left > right ? left : right) +
+        1;
+    final requests = <sheets.Request>[];
+    for (final title in deleteSheets) {
+      final sheet = existing[title];
+      final sheetId = sheet?.properties?.sheetId;
+      if (sheet != null && sheetId == null) {
+        throw StateError(
+          'Fresh spreadsheet metadata has no sheetId for "$title".',
+        );
+      }
+      if (sheetId != null) {
+        requests.add(
+          sheets.Request(
+            deleteSheet: sheets.DeleteSheetRequest(sheetId: sheetId),
+          ),
+        );
+      }
+    }
+    for (final entry in workbook.entries) {
+      final rowCount = entry.value.length > 1 ? entry.value.length : 1;
+      final columnCount = entry.value.fold<int>(
+        1,
+        (max, row) => row.length > max ? row.length : max,
+      );
+      final current = existing[entry.key];
+      final int sheetId;
+      if (current == null) {
+        sheetId = nextSheetId++;
+        requests.add(
+          sheets.Request(
+            addSheet: sheets.AddSheetRequest(
+              properties: sheets.SheetProperties(
+                sheetId: sheetId,
+                title: entry.key,
+                gridProperties: sheets.GridProperties(
+                  rowCount: rowCount,
+                  columnCount: columnCount,
+                ),
+              ),
+            ),
+          ),
+        );
+      } else {
+        final knownSheetId = current.properties?.sheetId;
+        if (knownSheetId == null) {
+          throw StateError(
+            'Fresh spreadsheet metadata has no sheetId for "${entry.key}".',
+          );
+        }
+        sheetId = knownSheetId;
+        final grid = current.properties?.gridProperties;
+        if (grid?.rowCount == null || grid?.columnCount == null) {
+          throw StateError(
+            'Fresh spreadsheet metadata has no grid size for "${entry.key}".',
+          );
+        }
+        final oldRows = grid!.rowCount!;
+        final oldColumns = grid.columnCount!;
+        if (rowCount > oldRows || columnCount > oldColumns) {
+          requests.add(
+            sheets.Request(
+              updateSheetProperties: sheets.UpdateSheetPropertiesRequest(
+                properties: sheets.SheetProperties(
+                  sheetId: sheetId,
+                  gridProperties: sheets.GridProperties(
+                    rowCount: rowCount > oldRows ? rowCount : oldRows,
+                    columnCount: columnCount > oldColumns
+                        ? columnCount
+                        : oldColumns,
+                  ),
+                ),
+                fields: 'gridProperties.rowCount,gridProperties.columnCount',
+              ),
+            ),
+          );
+        }
+      }
+      requests.add(
+        sheets.Request(
+          updateCells: sheets.UpdateCellsRequest(
+            range: sheets.GridRange(sheetId: sheetId),
+            rows: entry.value
+                .map(
+                  (row) => sheets.RowData(
+                    values: row
+                        .map(
+                          (value) => value.isEmpty
+                              ? sheets.CellData()
+                              : sheets.CellData(
+                                  userEnteredValue: sheets.ExtendedValue(
+                                    stringValue: value,
+                                  ),
+                                ),
+                        )
+                        .toList(),
+                  ),
+                )
+                .toList(),
+            fields: 'userEnteredValue',
+          ),
+        ),
+      );
+    }
+    return requests;
+  }
+
+  static bool _isRetryableWorkbookWriteError(Object error) {
+    final message = error.toString();
+    final match = RegExp(r'\b(\d{3})\b').firstMatch(message);
+    final status = match == null ? null : int.tryParse(match.group(1)!);
+    return status == 429 || (status != null && status >= 500 && status <= 599);
   }
 
   Future<List<Map<String, dynamic>>> listAccounts() =>
@@ -2017,16 +2161,43 @@ class SheetsGateway {
         ) ??
         false;
     String? version;
+    String? formatVersion;
     if (hasMetadata) {
       final values = await api.spreadsheets.values.get(
         spreadsheetId,
-        '$metadataSheet!A1:B3',
+        '$metadataSheet!A:B',
       );
       for (final row in values.values ?? const <List<Object?>>[]) {
-        if (row.length >= 2 && row[0].toString() == 'schema_version') {
-          version = row[1].toString();
+        if (row.length >= 2) {
+          if (row[0].toString() == 'schema_version') {
+            version = row[1].toString();
+          }
+          if (row[0].toString() == 'format_version') {
+            formatVersion = row[1].toString();
+          }
         }
       }
+    }
+    if (formatVersion != null) {
+      // Only the current format gets its tables ensured; other formats are
+      // left for the migration runner or reported as unsupported.
+      if (int.tryParse(formatVersion) != latestFormatVersion) return;
+      await _ensureWorksheet(
+        api,
+        spreadsheetId,
+        categoriesSheet,
+        categoryHeaders,
+      );
+      await _reconcileDefaultCategoryRows(api, spreadsheetId);
+      await _ensureWorksheet(api, spreadsheetId, tagsSheet, tagHeaders);
+      await _ensureWorksheet(
+        api,
+        spreadsheetId,
+        transactionSheet(_currentUtcMonth()),
+        transactionHeaders,
+      );
+      await _ensureAccountsWorksheets(api, spreadsheetId);
+      return;
     }
     final parsedVersion = int.tryParse(version ?? '');
     if (version == null || (parsedVersion != null && parsedVersion < 3)) {
@@ -2034,32 +2205,11 @@ class SheetsGateway {
       await _resetSchema(api, spreadsheetId, hasMetadata: hasMetadata);
       return;
     }
-    if (parsedVersion != null && parsedVersion > int.parse(schemaVersion)) {
+    if (parsedVersion != null && parsedVersion > 3) {
       return;
     }
-    // Any supported older schema (v3, v4) must reach the migration runner
-    // intact: its headers differ from the latest ones, so validating them here
-    // would stop sheet.bootstrap before the web side can upgrade the tabs.
-    if (parsedVersion != null && parsedVersion < latestSchemaVersion) return;
-    await _ensureWorksheet(
-      api,
-      spreadsheetId,
-      categoriesSheet,
-      categoryHeaders,
-    );
-    await _reconcileDefaultCategoryRows(api, spreadsheetId);
-    await _ensureWorksheet(api, spreadsheetId, tagsSheet, tagHeaders);
-    await _ensureWorksheet(
-      api,
-      spreadsheetId,
-      transactionSheet(_currentUtcMonth()),
-      parsedVersion != null && parsedVersion >= 4
-          ? transactionHeaders
-          : legacyTransactionHeaders,
-    );
-    if (parsedVersion != null && parsedVersion >= 4) {
-      await _ensureAccountsWorksheets(api, spreadsheetId);
-    }
+    // v1 sheets are left untouched for the web migration runner.
+    return;
   }
 
   Future<bool> _initializeV4TablesFromBatch(
@@ -2099,10 +2249,10 @@ class SheetsGateway {
     if (valueRanges.length < ranges.length) return false;
     final metadataRows = valueRanges[0].values ?? const <List<Object?>>[];
     final version = metadataRows
-        .where((row) => row.length > 1 && row[0].toString() == 'schema_version')
+        .where((row) => row.length > 1 && row[0].toString() == 'format_version')
         .map((row) => int.tryParse(row[1].toString()))
         .firstOrNull;
-    if (version != latestSchemaVersion) return false;
+    if (version != latestFormatVersion) return false;
 
     final dataByTitle = <String, List<List<Object?>>>{};
     for (var index = 0; index < tables.length; index++) {
@@ -2401,7 +2551,7 @@ class SheetsGateway {
       sheets.ValueRange(
         values: [
           ['key', 'value'],
-          ['schema_version', schemaVersion],
+          ['format_version', schemaVersion],
           ['initialized_at', DateTime.now().toUtc().toIso8601String()],
         ],
       ),

@@ -303,7 +303,11 @@ class BridgeController {
       if (spreadsheetId != null)
         'spreadsheetUrl': SheetsGateway.spreadsheetUrl(spreadsheetId),
       if (version != null) 'sheetSchemaVersion': version,
-      'readOnly': version != null && version > latest,
+      if (schema['unsupportedMessage'] != null)
+        'sheetSchemaMessage': schema['unsupportedMessage'],
+      'readOnly':
+          schema['unsupportedMessage'] != null ||
+          (version != null && version > latest),
     };
   }
 
@@ -389,7 +393,10 @@ class BridgeController {
         return row.cast<String>();
       }).toList();
     }
-    await _sheets.writeWorkbook(sheets);
+    final deleteSheets =
+        (payload['deleteSheets'] as List?)?.whereType<String>().toList() ??
+        const <String>[];
+    await _sheets.writeWorkbook(sheets, deleteSheets: deleteSheets);
     return {'written': sheets.keys.toList()};
   }
 
@@ -542,9 +549,7 @@ class BridgeController {
   Future<Map<String, dynamic>> _createTransactionGroup(
     Map<String, dynamic> payload,
   ) async => {
-    'legs': await _sheets.createTransactionGroup(
-      _objectList(payload['legs']),
-    ),
+    'legs': await _sheets.createTransactionGroup(_objectList(payload['legs'])),
   };
   Future<Map<String, dynamic>> _updateTransactionGroup(
     Map<String, dynamic> payload,

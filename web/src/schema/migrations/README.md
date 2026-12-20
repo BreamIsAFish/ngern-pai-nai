@@ -1,0 +1,22 @@
+# Sheet format migrations
+
+A migration converts a workbook in the web app on startup, under a sheet lock, after a Drive backup, then saves it with one atomic write.
+
+| Format | Released with | Stored as | What changes (per tab) | Undo |
+| --- | --- | --- | --- | --- |
+| v1 | git tag v1 | `schema_version=3` | — | — |
+| v2 | this release | `format_version=2` | Accounts, Holdings and Prices added (one “KBank / Cash” holding for old history); Transactions use 20 columns (`id`, `group_id`, `date`, `time`, `direction`, `account_id`, `holding_id`, `qty`, `unit_price`, `price_currency`, `category`, `tag`, `note`, `merchant`, `transaction_number`, `evidence_url`, `source`, `date_inferred`, `created_at`, `updated_at`); transfers split into two legs where recognized; empty Transactions tabs get the header. | `v2.down` |
+
+## Adding v3
+
+1. Copy the `v2/` folder pattern into `v3/`.
+2. Set the migration to `from: 2, to: 3`.
+3. Bump `LATEST_FORMAT_VERSION` on web and `latestFormatVersion` in Dart.
+4. Test with a realistic workbook.
+5. Add a row to this table.
+
+## Rules
+
+- One folder per production release.
+- Migrations are pure functions: workbook in, workbook out.
+- Never call the bridge from a migration.

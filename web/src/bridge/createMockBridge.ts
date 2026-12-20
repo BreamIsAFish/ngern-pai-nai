@@ -51,7 +51,7 @@ export default function createMockBridge(): BridgeClient {
   let holdings = visualState === 'empty-accounts' ? [] : [...demoHoldings]
   let prices = [...demoPrices]
   let legs = [...demoLegs]
-  let schemaVersion = visualState === 'readonly' ? 7 : 6
+  let schemaVersion = visualState === 'readonly' ? 3 : 2
   let migrationLocked = false
   let migrationLockToken: string | undefined
   let aiConfigured = true
@@ -63,7 +63,7 @@ export default function createMockBridge(): BridgeClient {
     accountEmail: signedIn ? 'demo@gmail.com' : undefined,
     spreadsheetName: signedIn ? (new URLSearchParams(window.location.search).get('testSheet') ?? 'NgernPaiNai_data TEST 2') : undefined,
     sheetSchemaVersion: schemaVersion,
-    readOnly: schemaVersion > 6,
+    readOnly: schemaVersion > 2,
     spreadsheetUrl: sheetReady || spreadsheetTrashed ? `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit` : undefined,
   })
   const stamp = () => new Date().toISOString()
@@ -72,8 +72,8 @@ export default function createMockBridge(): BridgeClient {
     async request<Operation extends BridgeOperation>(operation: Operation, payload: BridgeOperations[Operation]['payload']): Promise<BridgeOperations[Operation]['result']> {
       await new Promise((resolve) => window.setTimeout(resolve, 80))
       const writes = operation === 'testData.clear' || operation.startsWith('transactions.create') || operation.startsWith('transactions.update') || operation.startsWith('transactions.delete') || operation.startsWith('accounts.create') || operation.startsWith('accounts.update') || operation.startsWith('accounts.delete') || operation === 'accounts.reorder' || operation.startsWith('holdings.create') || operation.startsWith('holdings.update') || operation.startsWith('holdings.delete') || operation.startsWith('categories.create') || operation.startsWith('categories.update') || operation.startsWith('categories.delete') || operation.startsWith('tags.create') || operation.startsWith('tags.update') || operation.startsWith('tags.delete') || operation === 'prices.append' || operation === 'imports.meowjot' || operation === 'receipts.process' || operation === 'schema.acquireLock' || operation === 'schema.releaseLock' || operation === 'schema.setVersion' || operation === 'sheet.writeWorkbook'
-      if (schemaVersion > 6 && writes) throw new BridgeRequestError('UPDATE_REQUIRED', 'This sheet uses a newer schema. Update the app to make changes.', undefined, operation)
-      if (schemaVersion < 6 && (operation.startsWith('transactions.') || operation.startsWith('accounts.') || operation.startsWith('holdings.') || operation.startsWith('categories.') || operation.startsWith('tags.') || operation === 'prices.append' || operation === 'imports.meowjot' || operation === 'receipts.process')) throw new BridgeRequestError('MIGRATION_REQUIRED', 'Upgrade your sheet before making changes.', undefined, operation)
+      if (schemaVersion > 2 && writes) throw new BridgeRequestError('UPDATE_REQUIRED', 'This sheet uses a newer format. Update the app to make changes.', undefined, operation)
+      if (schemaVersion < 2 && (operation.startsWith('transactions.') || operation.startsWith('accounts.') || operation.startsWith('holdings.') || operation.startsWith('categories.') || operation.startsWith('tags.') || operation === 'prices.append' || operation === 'imports.meowjot' || operation === 'receipts.process')) throw new BridgeRequestError('MIGRATION_REQUIRED', 'Upgrade your sheet before making changes.', undefined, operation)
       let result: unknown
       switch (operation) {
         case 'app.capabilities': result = { ledgerVersion: 2, configuredSheetTitle: new URLSearchParams(window.location.search).get('testSheet') ?? 'NgernPaiNai_data TEST 2' }; break
@@ -91,7 +91,7 @@ export default function createMockBridge(): BridgeClient {
           transactions = []; legs = []; accounts = []; holdings = []; prices = []
           result = { cleared: true }; break
         }
-        case 'schema.getInfo': result = { version: schemaVersion, latest: 6, title: status().spreadsheetName, locked: migrationLocked, lockToken: migrationLockToken }; break
+        case 'schema.getInfo': result = { version: schemaVersion, latest: 2, title: status().spreadsheetName, locked: migrationLocked, lockToken: migrationLockToken }; break
         case 'schema.acquireLock': { const acquired = !migrationLocked; migrationLocked = acquired; migrationLockToken = acquired ? createRandomId() : migrationLockToken; result = { acquired, lockToken: acquired ? migrationLockToken : undefined, lockedAt: acquired ? stamp() : undefined }; break }
         case 'schema.releaseLock': { const token = (payload as BridgeOperations['schema.releaseLock']['payload']).lockToken; if (token === migrationLockToken) { migrationLocked = false; migrationLockToken = undefined }; result = { released: true }; break }
         case 'schema.setVersion': schemaVersion = (payload as BridgeOperations['schema.setVersion']['payload']).version; result = { version: schemaVersion }; break

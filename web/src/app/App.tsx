@@ -125,21 +125,27 @@ export default function App() {
         if (nextStatus.sheetReady) {
           const info = await bridge.request('schema.getInfo', {})
           allowed = isAllowedSheetTitle(info.title)
+          nextStatus = { ...nextStatus, sheetSchemaVersion: info.version ?? undefined, readOnly: info.unsupportedMessage != null || (info.version != null && info.version > info.latest), sheetSchemaMessage: info.unsupportedMessage }
           if (!allowed) {
-            nextStatus = { ...nextStatus, readOnly: true, sheetSchemaVersion: info.version ?? undefined }
+            nextStatus = { ...nextStatus, readOnly: true, sheetSchemaVersion: info.version ?? undefined, sheetSchemaMessage: info.unsupportedMessage }
           }
         }
         setSheetWriteAllowed(allowed)
         setSheetBlocked(!allowed)
-        if (allowed) nextStatus = await bridge.request('sheet.bootstrap', {})
+        if (allowed && !nextStatus.readOnly) {
+          nextStatus = await bridge.request('sheet.bootstrap', {})
+          const info = await bridge.request('schema.getInfo', {})
+          nextStatus = { ...nextStatus, sheetSchemaVersion: info.version ?? undefined, readOnly: info.unsupportedMessage != null || (info.version != null && info.version > info.latest), sheetSchemaMessage: info.unsupportedMessage }
+        }
         setStatus(nextStatus)
+        if (nextStatus.sheetSchemaMessage) return
         if (allowed && nextStatus.sheetReady && !nextStatus.readOnly && !skipMigrations) {
           setUpgrading(true)
           try {
             const result = await runMigrations()
             if (result.upgraded) {
               const info = await bridge.request('schema.getInfo', {})
-              nextStatus = { ...nextStatus, sheetSchemaVersion: info.version ?? undefined, readOnly: info.version != null && info.version > info.latest }
+              nextStatus = { ...nextStatus, sheetSchemaVersion: info.version ?? undefined, readOnly: info.unsupportedMessage != null || (info.version != null && info.version > info.latest), sheetSchemaMessage: info.unsupportedMessage }
               if (result.reports.length) setNotice(`Migration review: ${result.reports.join(' · ')}`)
             }
           } finally { setUpgrading(false) }
@@ -302,7 +308,7 @@ export default function App() {
 
   const rollbackSchema = async () => {
     setBusy(true); setError(undefined)
-    try { await rollbackTo(((status?.sheetSchemaVersion ?? 4) - 1), true); await load({ skipMigrations: true }) }
+    try { await rollbackTo(1, true); await load({ skipMigrations: true }) }
     catch (caught) { setError(caught, 'Could not roll back the sheet.') }
     finally { setBusy(false) }
   }
@@ -359,8 +365,8 @@ export default function App() {
     <div className={`phone-canvas screen-${screen}`} data-visual-ready="true">
       {sheetBlocked && <div className="schema-readonly-banner" role="alert">This test build won't change this sheet</div>}
       {status.spreadsheetName && status.spreadsheetName !== 'NgernPaiNai_data' && <div className="test-sheet-badge" role="status">TEST DATA: {status.spreadsheetName}</div>}
-      {readOnly && <div className="schema-readonly-banner" role="alert">This sheet was created with schema v{status.sheetSchemaVersion}. Update the app to make changes.</div>}
-      {!readOnly && status.sheetSchemaVersion != null && status.sheetSchemaVersion < 6 && <div className="schema-readonly-banner" role="alert">Sheet upgrade is incomplete. Reopen the app to retry before making changes.</div>}
+      {readOnly && <div className="schema-readonly-banner" role="alert">{status.sheetSchemaMessage ?? `This sheet was created with format v${status.sheetSchemaVersion}. Update the app to make changes.`}</div>}
+      {!readOnly && status.sheetSchemaVersion != null && status.sheetSchemaVersion < 2 && <div className="schema-readonly-banner" role="alert">Sheet upgrade is incomplete. Reopen the app to retry before making changes.</div>}
       {screen === 'home' && <HomePage categories={categories} data={data} loading={syncing} month={month} monthPickerOpenInitially={visualState === 'home-month-picker'} readOnly={readOnly} selected={selected}
         onAdd={openAdd} onAddAccount={() => { if (!readOnly) { setAccountEditId(undefined); setAccountsReturnTo('home'); setScreen('accounts') } }} onEditAccount={id => { if (!readOnly) { setAccountEditId(id); setAccountsReturnTo('home'); setScreen('accounts') } }} onOpenAccount={id => { setAccountDetailId(id); setScreen('account-detail') }} onMonthChange={changeMonth} onOpenGroup={openGroup} onOpenProfile={() => setScreen('profile')} onOpenSearch={() => setScreen('search')} onOpenSummary={() => setScreen('summary')} onSavePrices={savePrices} onScanReceipt={scanReceipt} onSelect={setSelected} />}
       {screen === 'profile' && <SettingsPage aiStatus={aiStatus} busy={busy} status={status} onAdd={openAdd} onDisconnect={() => void disconnect()} onHome={() => setScreen('home')} onImportMeowJot={() => { if (readOnly) return; setMeowJotImportResult(undefined); setScreen('meowjot-import') }} onLoadSampleData={() => void loadSampleData()} onClearTestData={() => void clearTestData()} onManageAccounts={() => { setAccountsReturnTo('profile'); setScreen('accounts') }} onManageAi={() => void manageAi()} onManageCategories={() => { if (!readOnly) setScreen('categories') }} onManageSheet={() => setScreen('sheet')} onManageTags={() => { if (!readOnly) { setTagManagerAdding(false); setScreen('tags') } }} onRollback={() => { if (!readOnly) void rollbackSchema() }} onScanReceipt={scanReceipt} onSummary={() => setScreen('summary')} />}

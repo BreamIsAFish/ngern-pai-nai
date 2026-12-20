@@ -12,6 +12,7 @@ export interface AppStatus {
   schemaResetRequired?: boolean
   readOnly?: boolean
   sheetSchemaVersion?: number
+  sheetSchemaMessage?: string
 }
 
 export interface AppCapabilities { ledgerVersion: number; configuredSheetTitle?: string }
@@ -76,13 +77,13 @@ export interface BridgeOperations {
   'sheet.createReplacement': { payload: Record<string, never>; result: AppStatus }
   'sheet.resetTransactions': { payload: Record<string, never>; result: AppStatus }
   'testData.clear': { payload: Record<string, never>; result: { cleared: boolean } }
-  'schema.getInfo': { payload: Record<string, never>; result: { version: number | null; latest: number; title?: string; locked: boolean; lockedAt?: string; lockToken?: string } }
+  'schema.getInfo': { payload: Record<string, never>; result: { version: number | null; latest: number; title?: string; locked: boolean; lockedAt?: string; lockToken?: string; unsupportedMessage?: string } }
   'schema.acquireLock': { payload: Record<string, never>; result: { acquired: boolean; lockToken?: string; lockedAt?: string } }
   'schema.releaseLock': { payload: { lockToken: string }; result: { released: boolean } }
   'schema.setVersion': { payload: { version: number }; result: { version: number } }
   'sheet.backupCopy': { payload: { from: number; to: number }; result: { url: string } }
   'sheet.readWorkbook': { payload: { sheetNames: string[] }; result: WorkbookSnapshot }
-  'sheet.writeWorkbook': { payload: { workbook: WorkbookSnapshot }; result: { written: string[] } }
+  'sheet.writeWorkbook': { payload: { workbook: WorkbookSnapshot; deleteSheets?: string[] }; result: { written: string[] } }
   'sheet.listTabs': { payload: { force?: boolean }; result: string[] }
   'data.initialTables': { payload: { force?: boolean }; result: { accounts: Account[]; holdings: Holding[]; prices: Price[]; categories: Category[]; tags: Tag[] } }
   'ai.getStatus': { payload: Record<string, never>; result: AiStatus }
