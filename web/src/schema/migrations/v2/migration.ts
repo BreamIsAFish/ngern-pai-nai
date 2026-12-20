@@ -23,7 +23,7 @@ const addAccounts = (wb: Workbook) => {
       const header = rows[0] ?? []
       return rows.slice(1).filter(row => row.some(Boolean)).map(row => rowType(row, header))
     })
-    const hasIncomeOrExpense = types.some(type => type === 'income' || type === 'expense')
+    const hasIncomeOrExpense = types.some(type => type === 'income' || type === 'expense' || type === 'transfer')
     const hasTransfers = types.includes('transfer')
     sheets.Accounts ??= [accountsHeader, ...(hasIncomeOrExpense ? [legacyAccount] : []), ...(hasTransfers ? [contraAccount] : [])]
     sheets.Holdings ??= [holdingsHeader, ...(hasIncomeOrExpense ? [legacyHolding] : []), ...(hasTransfers ? [contraHolding] : [])]
@@ -54,7 +54,7 @@ const addAccounts = (wb: Workbook) => {
         }
         if (type === 'transfer') {
           const transferSource = ['manual', 'receipt_ai'].includes(byText(row, header, 'source')) ? byText(row, header, 'source') : 'manual'
-          rows[i] = [...row.slice(0, header.length), id, 'REMOVE', 'contra-v1-transfers', 'contra-v1-transfers-cash', amount, '1', 'THB', '']
+          rows[i] = [...row.slice(0, header.length), id, 'REMOVE', 'kbank', 'kbank-cash-thb', amount, '1', 'THB', '']
           appended.push([
             uuid(`${id}-contra-in`), date, time, 'transfer', category, byText(row, header, 'tag'), amount, note, destination,
             byText(row, header, 'transaction_number'), 'manual', byText(row, header, 'date_inferred'), byText(row, header, 'created_at'), byText(row, header, 'updated_at'),
@@ -143,12 +143,15 @@ export const v2: Migration = {
     for (const [name, rows] of Object.entries(sheets)) {
       if (!name.startsWith('Transactions_') || !rows.length) continue
       const header = rows[0]
-      const idIndex = header.indexOf('id')
-      const groupIndex = header.indexOf('group_id')
+      const transferGroups = new Set(rows.slice(1)
+        .filter(row => field(row, header, 'account_id') === 'contra-v1-transfers')
+        .map(row => field(row, header, 'group_id')))
       const originalHeader = ['id','date','time','type','category','tag','amount','note','destination','transaction_number','source','date_inferred','created_at','updated_at']
-      sheets[name] = [originalHeader, ...rows.slice(1).filter(row => !(field(row, header, 'account_id') === 'contra-v1-transfers' && field(row, header, 'direction') === 'ADD' && row[idIndex] !== row[groupIndex])).map(row => [
+      sheets[name] = [originalHeader, ...rows.slice(1).filter(row => !(
+        field(row, header, 'account_id') === 'contra-v1-transfers' && field(row, header, 'direction') === 'ADD'
+      )).map(row => [
         field(row, header, 'id'), field(row, header, 'date'), field(row, header, 'time'),
-        field(row, header, 'account_id') === 'contra-v1-transfers' ? 'transfer' : field(row, header, 'direction') === 'ADD' ? 'income' : 'expense', field(row, header, 'category'),
+        transferGroups.has(field(row, header, 'group_id')) ? 'transfer' : field(row, header, 'direction') === 'ADD' ? 'income' : 'expense', field(row, header, 'category'),
         field(row, header, 'tag'), String((Number(field(row, header, 'qty')) || 0) * (Number(field(row, header, 'unit_price')) || 0)),
         field(row, header, 'note'), field(row, header, 'merchant'), field(row, header, 'transaction_number'),
         field(row, header, 'source'), field(row, header, 'date_inferred'), field(row, header, 'created_at'), field(row, header, 'updated_at'),
