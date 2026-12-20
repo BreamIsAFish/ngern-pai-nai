@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Account, Holding } from '../bridge/types'
 import Sheet, { ConfirmDialog } from '../ui/Sheet'
 import type { HoldingInput, NewAccount } from './accountActions'
+import { accountDisposition } from './accountDisposition'
 import HoldingForm from './HoldingForm'
 
 interface Props {
@@ -32,6 +33,7 @@ export default function AccountForm({ account, busy, onClose, onSave, onArchive,
   const [holdingEditor, setHoldingEditor] = useState<Holding | null | undefined>(undefined)
   const [deleteHolding, setDeleteHolding] = useState<Holding>()
   const accountHoldings = holdings.filter(item => item.accountId === account?.accountId).sort((a, b) => Number(a.archived) - Number(b.archived))
+  const disposition = account ? accountDisposition(deleteBlockedCount, account.archived) : undefined
   const error = name.trim() ? '' : 'Enter a name'
   const save = () => { setSubmitted(true); if (!error) onSave({ name, baseCurrency: currency, inDefaultBoundary: boundary }) }
   return <Sheet title={account ? 'Edit account' : 'New account'} onClose={onClose} footer={<button className="primary-action wide" disabled={busy} onClick={save} type="button">{busy ? 'Saving…' : account ? 'Save account' : 'Add account'}</button>}>
@@ -45,9 +47,10 @@ export default function AccountForm({ account, busy, onClose, onSave, onArchive,
       <input aria-label="Count in spending" checked={boundary} onChange={event => setBoundary(event.target.checked)} role="switch" type="checkbox" />
     </label>
     {account && deleteBlockedCount > 0 && <p className="form-hint">Currency can't change after the account has transactions.</p>}
-    {account && onArchive && <button className="ghost-action wide" disabled={busy} onClick={() => onArchive(!account.archived)} type="button">{account.archived ? 'Restore account' : 'Archive account'}</button>}
-    {account && deleteBlockedCount > 0 && <p className="form-hint">Has {deleteBlockedCount} transactions — archive it to hide it and keep history</p>}
-    {account && deleteBlockedCount === 0 && onDelete && <button className="danger-action wide" disabled={busy} onClick={onDelete} type="button">Delete account</button>}
+    {account && disposition === 'restore' && onArchive && <button className="ghost-action wide" disabled={busy} onClick={() => onArchive(false)} type="button">Restore account</button>}
+    {account && disposition === 'archive' && onArchive && <button className="ghost-action wide" disabled={busy} onClick={() => onArchive(true)} type="button">Archive account</button>}
+    {account && disposition === 'archive' && <p className="form-hint">Has {deleteBlockedCount} transactions — archive it to hide it and keep history</p>}
+    {account && disposition === 'delete' && onDelete && <button className="danger-outline wide" disabled={busy} onClick={onDelete} type="button">Delete account</button>}
     {account && <section aria-label="Holdings" className="manager-card account-holdings">
       <h3>Holdings</h3>
       <ul className="manager-holdings">

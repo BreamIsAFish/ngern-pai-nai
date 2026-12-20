@@ -62,6 +62,16 @@ test('visual QA gallery lists every capture and its route', async ({ page }) => 
   await page.screenshot({ fullPage: true, path: path.join(projectRoot, 'test-results', 'visual-qa-gallery.png') })
 })
 
+test('dark summary charts use the five cool and warm chart colors', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('paper-butter-theme', 'dark'))
+  await page.goto('/?visual=summary')
+  await expect(page.locator('[data-visual-ready="true"]')).toBeVisible()
+  await expect.poll(() => page.locator(':root').evaluate(element => {
+    const style = getComputedStyle(element)
+    return [1, 2, 3, 4, 5].map(index => style.getPropertyValue(`--chart-color-${index}`).trim())
+  })).toEqual(['#83b9ef', '#f08b7d', '#c5a6ef', '#8ad0a0', '#f2a65a'])
+})
+
 test('restores a trashed spreadsheet and returns to the Home carousel', async ({ page }) => {
   await page.goto('/?visual=sheet-trash')
   await expect(page.getByRole('heading', { name: 'Your spreadsheet is in the trash' })).toBeVisible()

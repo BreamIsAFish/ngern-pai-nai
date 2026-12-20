@@ -67,11 +67,11 @@
   --pastel-3: #1f3a2c;
   --pastel-4: #2f2a48;
   --shadow: 3px 3px 0 #0b0b0d;
-  --chart-color-1: #ffd84f;
-  --chart-color-2: #83b9ef;
-  --chart-color-3: #f08b7d;
-  --chart-color-4: #c5a6ef;
-  --chart-color-5: #8ad0a0;
+  --chart-color-1: #83b9ef;
+  --chart-color-2: #f08b7d;
+  --chart-color-3: #c5a6ef;
+  --chart-color-4: #8ad0a0;
+  --chart-color-5: #f2a65a;
 }
 
 :root[data-theme="light"] {

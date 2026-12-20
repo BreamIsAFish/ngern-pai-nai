@@ -59,6 +59,6 @@ export default function HoldingForm({ accounts, holding, accountId, busy, level 
       <input aria-label="Track profit" checked={track} onChange={event => setTrack(event.target.checked)} role="switch" type="checkbox" />
     </label>
     {holding && disposition === 'archive' && onArchive && <button className="ghost-action wide" disabled={busy} onClick={() => onArchive(!holding.archived)} type="button">{holding.archived ? 'Restore holding' : 'Archive holding'}</button>}
-    {holding && disposition === 'delete' && onDelete && <button className="danger-action wide" disabled={busy} onClick={onDelete} type="button">Delete holding</button>}
+    {holding && disposition === 'delete' && onDelete && <button className="danger-outline wide" disabled={busy} onClick={onDelete} type="button">Delete holding</button>}
   </Sheet>
 }
