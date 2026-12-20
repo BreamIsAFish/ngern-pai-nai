@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Account, Holding } from '../bridge/types'
 import Sheet from '../ui/Sheet'
 import { defaultTrackProfit, type HoldingInput } from './accountActions'
+import { holdingDisposition } from './holdingDisposition'
 
 interface Props {
   accounts: Account[]
@@ -29,6 +30,7 @@ export default function HoldingForm({ accounts, holding, accountId, busy, level 
   const [track, setTrack] = useState(holding?.trackProfit ?? defaultTrackProfit('', currency))
   const [submitted, setSubmitted] = useState(false)
   const errors = { name: name.trim() ? '' : 'Enter a name', account: account ? '' : 'Choose an account' }
+  const disposition = holdingDisposition(deleteBlockedCount)
   const save = () => {
     setSubmitted(true)
     const trimmedName = name.trim()
@@ -56,8 +58,7 @@ export default function HoldingForm({ accounts, holding, accountId, busy, level 
       <span><strong>Track profit</strong><small>Show cost, gain and loss for this holding in Profit</small></span>
       <input aria-label="Track profit" checked={track} onChange={event => setTrack(event.target.checked)} role="switch" type="checkbox" />
     </label>
-    {holding && onArchive && <button className="ghost-action wide" disabled={busy} onClick={() => onArchive(!holding.archived)} type="button">{holding.archived ? 'Restore holding' : 'Archive holding'}</button>}
-    {holding && deleteBlockedCount > 0 && <p className="form-hint">Has {deleteBlockedCount} transactions — archive it to hide it and keep history</p>}
-    {holding && deleteBlockedCount === 0 && onDelete && <button className="danger-action wide" disabled={busy} onClick={onDelete} type="button">Delete holding</button>}
+    {holding && disposition === 'archive' && onArchive && <button className="ghost-action wide" disabled={busy} onClick={() => onArchive(!holding.archived)} type="button">{holding.archived ? 'Restore holding' : 'Archive holding'}</button>}
+    {holding && disposition === 'delete' && onDelete && <button className="danger-action wide" disabled={busy} onClick={onDelete} type="button">Delete holding</button>}
   </Sheet>
 }

@@ -28,6 +28,7 @@ interface Props {
   onAdd(): void
   onAddAccount(): void
   onEditAccount(id: string): void
+  onOpenAccount(id: string): void
   onOpenSearch(): void
   onOpenSummary(): void
   onOpenProfile(): void
@@ -36,7 +37,7 @@ interface Props {
 }
 
 /** Account-first home: cards, then this month's activity or profit for the selected card. */
-export default function HomePage({ data, categories, month, selected, readOnly, loading, monthPickerOpenInitially, onSelect, onMonthChange, onOpenGroup, onAdd, onAddAccount, onEditAccount, onOpenSearch, onOpenSummary, onOpenProfile, onScanReceipt, onSavePrices }: Props) {
+export default function HomePage({ data, categories, month, selected, readOnly, loading, monthPickerOpenInitially, onSelect, onMonthChange, onOpenGroup, onAdd, onAddAccount, onEditAccount, onOpenAccount, onOpenSearch, onOpenSummary, onOpenProfile, onScanReceipt, onSavePrices }: Props) {
   const [tab, setTab] = useState<'activity' | 'profit'>(() => (sessionStorage.getItem('home-tab') as 'activity' | 'profit' | null) ?? 'activity')
   const [pickerOpen, setPickerOpen] = useState(monthPickerOpenInitially ?? false)
   const today = localDateValue()
@@ -76,7 +77,7 @@ export default function HomePage({ data, categories, month, selected, readOnly, 
     </header>
     {active.length === 0 && data.loaded
       ? <section className="empty-accounts"><strong>Start with your accounts</strong><p>Add the bank, wallet or broker accounts you use.</p><button className="primary-action" disabled={readOnly} onClick={onAddAccount} type="button">+ Add account</button></section>
-      : <AccountCarousel cards={cards} readOnly={readOnly} selected={scope} onAddAccount={onAddAccount} onEditAccount={onEditAccount} onSelect={onSelect} />}
+      : <AccountCarousel cards={cards} readOnly={readOnly} selected={scope} onAddAccount={onAddAccount} onEditAccount={onEditAccount} onOpenAccount={onOpenAccount} onSelect={onSelect} />}
     <div className="segmented" role="tablist" aria-label="Home view">
       <button aria-selected={tab === 'activity'} className={tab === 'activity' ? 'active' : ''} onClick={() => chooseTab('activity')} role="tab" type="button">Activity</button>
       <button aria-selected={tab === 'profit'} className={tab === 'profit' ? 'active' : ''} onClick={() => chooseTab('profit')} role="tab" type="button">Profit</button>

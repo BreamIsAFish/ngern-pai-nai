@@ -33,11 +33,11 @@
   --icon-income: var(--pastel-3);
   --icon-transfer: var(--pastel-2);
   --shadow: 3px 3px 0 #1d1d22;
-  --chart-color-1: #1d1d22;
-  --chart-color-2: #ffffff;
-  --chart-color-3: #b58151;
+  --chart-color-1: #8a5b16;
+  --chart-color-2: #42658a;
+  --chart-color-3: #a65348;
   --chart-color-4: #76628b;
-  --chart-color-5: #667b66;
+  --chart-color-5: #4f765b;
   --app-header-height: 56px;
   font: 600 16px/1.4 Nunito, "Ngern Pai Nai Thai", "Noto Sans Thai", system-ui, sans-serif;
   font-synthesis: none;
@@ -67,6 +67,19 @@
   --pastel-3: #1f3a2c;
   --pastel-4: #2f2a48;
   --shadow: 3px 3px 0 #0b0b0d;
+  --chart-color-1: #ffd84f;
+  --chart-color-2: #83b9ef;
+  --chart-color-3: #f08b7d;
+  --chart-color-4: #c5a6ef;
+  --chart-color-5: #8ad0a0;
+}
+
+:root[data-theme="light"] {
+  --chart-color-1: #8a5b16;
+  --chart-color-2: #42658a;
+  --chart-color-3: #a65348;
+  --chart-color-4: #76628b;
+  --chart-color-5: #4f765b;
 }
 
 * { box-sizing: border-box; }
@@ -595,3 +608,18 @@ body, .phone-canvas, .transaction-screen { background-image: none; }
 /* Small neutral fallback while a version-specific screen chunk loads. */
 .lazy-fallback { align-items: center; background: var(--bg); color: var(--muted); display: flex; font-size: 14px; justify-content: center; min-height: 100dvh; }
 .compatibility-screen { align-items: center; background: var(--bg); color: var(--text); display: flex; font-size: 20px; font-weight: 800; justify-content: center; min-height: 100dvh; padding: 24px; text-align: center; }
+.account-detail-page { min-height: 100vh; padding: max(54px, env(safe-area-inset-top)) 18px 40px; }
+.account-detail-total { background: var(--yellow); border: 1px solid var(--edge); border-radius: 22px; color: var(--accent-ink); margin: 18px 0; padding: 18px; }
+.account-detail-total small, .account-detail-total strong { display: block; }
+.account-detail-total strong { font-size: 32px; font-weight: 800; margin-top: 3px; }
+.account-archived-toggle { background: var(--surface); border: 1px solid var(--edge); border-radius: 16px; margin-bottom: 14px; padding: 10px 14px; }
+.account-detail-holdings { background: var(--surface); border: 1px solid var(--edge); border-radius: 20px; padding: 0 14px; }
+.account-detail-row { align-items: center; border-bottom: 1px solid var(--line); display: flex; gap: 12px; justify-content: space-between; min-height: 78px; padding: 12px 0; }
+.account-detail-row:last-child { border-bottom: 0; }
+.account-detail-row.archived { opacity: .48; }
+.account-detail-copy, .account-detail-values { display: flex; flex-direction: column; }
+.account-detail-copy { min-width: 0; }
+.account-detail-copy strong { overflow-wrap: anywhere; }
+.account-detail-copy small, .account-detail-values small { color: var(--muted); font-size: 12px; }
+.account-detail-values { align-items: flex-end; flex-shrink: 0; }
+.account-detail-empty { color: var(--muted); padding: 24px 8px; text-align: center; }

@@ -11,10 +11,11 @@ interface Props {
   onSelect(id: string): void
   onAddAccount(): void
   onEditAccount(id: string): void
+  onOpenAccount(id: string): void
 }
 
 /** Swipeable account cards. The card in the middle is always the selected one. */
-export default function AccountCarousel({ cards, selected, readOnly, onSelect, onAddAccount, onEditAccount }: Props) {
+export default function AccountCarousel({ cards, selected, readOnly, onSelect, onAddAccount, onEditAccount, onOpenAccount }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const programmatic = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -66,7 +67,7 @@ export default function AccountCarousel({ cards, selected, readOnly, onSelect, o
       {cards.map(card => {
         const active = card.id === selected
         return <div className="account-card-wrap" data-account={card.id} key={card.id}>
-          <button aria-label={`${card.name}, ${thb(card.value)}`} aria-pressed={active} className={`account-card ${active ? 'selected' : ''}`} data-account={card.id} onClick={() => onSelect(card.id)} type="button">
+          <button aria-label={`${card.name}, ${thb(card.value)}`} aria-pressed={active} className={`account-card ${active ? 'selected' : ''}`} data-account={card.id} onClick={() => { onSelect(card.id); if (card.id !== 'all') onOpenAccount(card.id) }} type="button">
             {active && <SleepingHamster />}
             <span className="card-name">{card.name}</span>
             <strong className={`card-value ${card.value < 0 ? 'negative' : ''}`}>{thb(card.value)}</strong>
