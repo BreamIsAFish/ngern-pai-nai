@@ -1,4 +1,4 @@
-import type { Holding, Price } from '../bridge/types'
+import type { Account, Holding, Price } from '../bridge/types'
 import type { Transaction } from '../transactions/model'
 import { localDateValue } from '../transactions/time'
 
@@ -77,7 +77,7 @@ export function groupLegs(legs: LedgerLeg[]): LedgerGroup[] {
 
 // ---------- prices ----------
 
-export interface Pricing { prices: Price[]; legs: LedgerLeg[]; holdings: Holding[] }
+export interface Pricing { prices: Price[]; legs: LedgerLeg[]; holdings: Holding[]; accounts?: Account[] }
 
 const holdingById = (holdings: Holding[], id: string) => holdings.find(holding => holding.holdingId === id)
 const isCash = (holding?: Holding) => Boolean(holding && holding.unit.trim() === '')
@@ -165,6 +165,7 @@ export function valueAt(scope: Scope, date: string, pricing: Pricing): number {
   let total = 0
   for (const [holdingId, amount] of Object.entries(qty)) {
     const holding = holdingById(pricing.holdings, holdingId)
+    if (scope === 'all' && (amount === 0 && holding?.archived || pricing.accounts?.some(account => account.accountId === holding?.accountId && account.archived))) continue
     if (scope !== 'all') {
       const accountId = holding?.accountId ?? pricing.legs.find(leg => leg.holdingId === holdingId)?.accountId
       if (accountId !== scope) continue

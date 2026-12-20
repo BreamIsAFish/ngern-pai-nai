@@ -39,7 +39,7 @@ export default function SummaryPage({ data, categories, month, latestMonth, load
   const [showBoundary, setShowBoundary] = useState(false)
   const [stored, setStored] = useState<string[] | null>(() => { const value = localStorage.getItem('summary-boundary'); return value ? JSON.parse(value) as string[] : null })
   const active = accounts.filter(account => !account.archived).sort((a, b) => a.order - b.order)
-  const defaults = active.filter(account => account.inDefaultBoundary).map(account => account.accountId)
+  const defaults = accounts.filter(account => account.inDefaultBoundary).map(account => account.accountId)
   const boundaryIds = stored ?? defaults
   const boundaryKey = boundaryIds.join(',')
   const boundary = useMemo(() => new Set(boundaryKey ? boundaryKey.split(',') : []), [boundaryKey])

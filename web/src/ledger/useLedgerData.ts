@@ -43,7 +43,7 @@ export default function useLedgerData() {
 
   const clear = useCallback(() => { setRows([]); setLoaded(false) }, [])
   const legs = useMemo(() => toLegs(rows), [rows])
-  const pricing = useMemo<Pricing>(() => ({ legs, prices, holdings }), [legs, prices, holdings])
+  const pricing = useMemo<Pricing>(() => ({ legs, prices, holdings, accounts }), [legs, prices, holdings, accounts])
   const groups = useMemo(() => groupLegs(legs), [legs])
   const data: LedgerData = { rows, accounts, holdings, prices, pricing, groups, loaded }
   return { data, reload, reloadTables, clear, setHoldings, setPrices }

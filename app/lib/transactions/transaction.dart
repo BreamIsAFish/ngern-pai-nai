@@ -23,7 +23,7 @@ enum TransactionSource {
     return switch (value) {
       'manual' => TransactionSource.manual,
       'receipt_ai' => TransactionSource.receiptAi,
-      _ => throw const FormatException('Unsupported transaction source.'),
+      _ => TransactionSource.manual,
     };
   }
 

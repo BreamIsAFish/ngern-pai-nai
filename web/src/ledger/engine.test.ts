@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Holding, Price } from '../bridge/types'
+import type { Account, Holding, Price } from '../bridge/types'
 import type { Transaction } from '../transactions/model'
 import { cardFigures, classify, describeGroup, groupLegs, positions, profit, quoteAt, quantitiesAt, fxRate, summarize, toLegs, valueAt, valueSeries, type Pricing } from './engine'
 import { sampleGroups, sampleHoldings, samplePrices, type LegInput } from './sampleData'
@@ -90,6 +90,15 @@ describe('prices and cards', () => {
     const overdrawn = pricing([[{ ...sampleGroups[3][0], qty: 500 }]])
     near(valueAt('kbank', '2026-11-30', overdrawn), -500)
     near(valueAt('all', '2026-11-30', overdrawn), -500)
+  })
+  it('excludes archived accounts from All while keeping per-account totals', () => {
+    const archivedAccount: Account = { accountId: 'contra', name: 'Contra', baseCurrency: 'THB', inDefaultBoundary: true, order: 2, archived: true }
+    const archivedHolding: Holding = { holdingId: 'contra-cash', accountId: 'contra', name: 'Cash', unit: '', priceCurrency: 'THB', archived: true, trackProfit: false }
+    const leg = { ...sampleGroups[3][0], accountId: 'contra', holdingId: 'contra-cash', qty: 500 }
+    const withContra = { ...pricing([[leg]]), accounts: [archivedAccount], holdings: [archivedHolding] }
+    near(valueAt('contra', '2026-11-30', withContra), -500)
+    near(valueAt('all', '2026-11-30', withContra), 0)
+    expect(cardFigures('all', '2026-11', '2026-12-06', withContra).value).toBe(0)
   })
   it('keeps v5 cost rows as ordinary REMOVE legs after their label is dropped', () => {
     const oldCost = { id: 'old-cost', date: '2026-12-05', time: '10:00:00', type: 'expense' as const, amount: 5, category: 'Fees', costLabel: 'Commission' } as unknown as Transaction

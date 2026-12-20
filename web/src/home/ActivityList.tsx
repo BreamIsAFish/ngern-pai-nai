@@ -25,7 +25,7 @@ export default function ActivityList({ groups, scope, accounts, holdings, catego
   const accountName = (id: string) => accounts.find(account => account.accountId === id)?.name ?? id
   const holdingOf = (id: string) => holdings.find(holding => holding.holdingId === id)
   const scopeAccount = scope === 'all' ? undefined : accounts.find(account => account.accountId === scope)
-  const inBoundary = scope === 'all' || Boolean(scopeAccount?.inDefaultBoundary)
+  const inBoundary = scope === 'all' || boundary.has(scopeAccount?.accountId ?? '')
   const summary = summarize(groups, boundary, pricing)
   const total = (bucket: Record<string, number>) => Object.values(bucket).reduce((sum, value) => sum + value, 0)
 

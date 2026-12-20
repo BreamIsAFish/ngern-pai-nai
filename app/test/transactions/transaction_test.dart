@@ -1,7 +1,33 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ngern_pai_nai/transactions/transaction.dart';
 
 void main() {
+  test('unknown transaction sources fall back to manual', () {
+    expect(TransactionSource.parse('migration_v4'), TransactionSource.manual);
+  });
+
+  test('reads all migrated fixture transaction rows without format errors', () {
+    final fixture = jsonDecode(
+      File('test/fixtures/v2_migration_output.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
+    final sheets = fixture['sheets'] as Map<String, dynamic>;
+    for (final entry in sheets.entries.where(
+      (entry) => entry.key.startsWith('Transactions_'),
+    )) {
+      final rows = entry.value as List<dynamic>;
+      for (final row in rows.skip(1).whereType<List<dynamic>>()) {
+        expect(() => TransactionRecord.fromSheetRow(row), returnsNormally);
+      }
+    }
+    final accounts = sheets['Accounts'] as List<dynamic>;
+    final holdings = sheets['Holdings'] as List<dynamic>;
+    expect(accounts.skip(1).every((row) => (row as List).length == accounts.first.length), isTrue);
+    expect(holdings.skip(1).every((row) => (row as List).length == holdings.first.length), isTrue);
+  });
+
   group('TransactionInput', () {
     test('maps a valid bridge payload to a typed transaction', () {
       final transaction = TransactionInput.fromJson({

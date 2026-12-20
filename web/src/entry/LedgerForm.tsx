@@ -55,12 +55,13 @@ export default function LedgerForm({ accounts, holdings, categories, tags, prici
   const [newHoldingFor, setNewHoldingFor] = useState<'from' | 'to'>()
   const [creatingHolding, setCreatingHolding] = useState(false)
   const [allCategories, setAllCategories] = useState(false)
+  const editing = Boolean(group)
   const errors = validateDraft(draft, holdings)
   const show = (key: string) => submitted || touched[key]
   const touch = (key: string) => () => setTouched(current => ({ ...current, [key]: true }))
   const options = useMemo(() => categoryOptions(draft.mode, categories), [draft.mode, categories])
   const fx = draftFx(draft, holdings, pricing)
-  const activeAccounts = accounts.filter(account => !account.archived).sort((a, b) => a.order - b.order)
+  const activeAccounts = accounts.filter(account => !account.archived || editing && (account.accountId === draft.from.accountId || account.accountId === draft.to.accountId)).sort((a, b) => a.order - b.order)
   const holdingOf = (id: string) => holdings.find(holding => holding.holdingId === id)
 
   const update = (change: (current: LedgerDraft) => LedgerDraft) => setDraft(current => change(current))
@@ -135,7 +136,7 @@ export default function LedgerForm({ accounts, holdings, categories, tags, prici
     const qtyError = show(`${key}Qty`) ? errors[`${key}Qty`] : undefined
     const priceError = show(`${key}Price`) ? errors[`${key}Price`] : undefined
     const value = sideThb(side, holdings, fx)
-    const accountHoldings = holdings.filter(item => item.accountId === side.accountId && (!item.archived || item.holdingId === side.holdingId))
+    const accountHoldings = holdings.filter(item => item.accountId === side.accountId && (!item.archived || editing && item.holdingId === side.holdingId))
     return <section className="side-card" role="group" aria-label={title}>
       <h3 className="side-title">{title}</h3>
       <div className="side-pickers">
