@@ -1,4 +1,4 @@
-import Hamster from '../ui/Hamster'
+import Mascot from '../theme/Mascot'
 import CategoryIcon from '../categories/CategoryIcon'
 import categoryIconBackground from '../categories/categoryIconBackground'
 import type { Category } from '../categories/model'
@@ -18,7 +18,7 @@ export default function TransactionList({ categories, transactions, onEdit }: Pr
     result.set(date, [...(result.get(date) ?? []), item])
     return result
   }, new Map())
-  if (!sorted.length) return <div className="ledger-empty"><Hamster pose="sleep" size={80} /><h2>No entries yet</h2><p>Tap Add entry to start this month.</p></div>
+  if (!sorted.length) return <div className="ledger-empty"><Mascot pose="sleep" size={80} /><h2>No entries yet</h2><p>Tap Add entry to start this month.</p></div>
   return <div className="date-groups">{[...groups].map(([date, items]) => {
     const dailySummary = summarizeDailyTransactions(items)
     return <section className="date-group" key={date}>

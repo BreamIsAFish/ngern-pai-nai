@@ -1,0 +1,288 @@
+/* Minecraft skin (Java Edition GUI look). Only colours, fonts, borders and textures change:
+   no sizes, spacing or order. Everything is scoped to :root[data-skin="minecraft"]. */
+
+:root[data-skin="minecraft"] {
+  --mc-panel: #c6c6c6;
+  --mc-ink: #3f3f3f;
+  --mc-hi: #ffffff;
+  --mc-lo: #555555;
+  --mc-slot: #8b8b8b;
+  --mc-num: "Jersey 10", "Ngern Pai Nai Thai", "Noto Sans Thai", sans-serif;
+  --mc-text: "Pixelify Sans", "Ngern Pai Nai Thai", "Noto Sans Thai", system-ui, sans-serif;
+  --mc-bevel: inset 3px 3px 0 var(--mc-hi), inset -3px -3px 0 var(--mc-lo);
+  --mc-bevel-thin: inset 2px 2px 0 var(--mc-hi), inset -2px -2px 0 var(--mc-lo);
+  --mc-slot-bevel: inset 2px 2px 0 #373737, inset -2px -2px 0 #ffffff;
+  --mc-btn-face: #8b8b8b;
+  --mc-btn: inset 0 0 0 1px #000, inset 3px 3px 0 rgb(255 255 255 / .42), inset -3px -4px 0 rgb(0 0 0 / .42);
+  --mc-btn-down: inset 0 0 0 1px #000, inset 3px 4px 0 rgb(0 0 0 / .42), inset -3px -3px 0 rgb(255 255 255 / .25);
+  --mc-shadow-text: 2px 2px 0 #3f3f3f;
+  --bg: var(--mc-panel);
+  --surface: var(--mc-panel);
+  --text: var(--mc-ink);
+  --muted: #5a5a5a;
+  --line: #8b8b8b;
+  --edge: #000000;
+  --track: #555555;
+  --positive: #1b7a26;
+  --danger: #b0151a;
+  --chip-on: #3f8f3f;
+  --chip-text: #ffffff;
+  --nav-bg: rgb(16 16 16 / .78);
+  --nav-muted: #d8d8d8;
+  --pastel-1: var(--mc-slot); --pastel-2: var(--mc-slot); --pastel-3: var(--mc-slot); --pastel-4: var(--mc-slot);
+  --card-bg: #3b3b3b; --card-text: #ffffff; --card-muted: #d0d0d0; --card-positive: #55ff55; --card-negative: #ff6b6b;
+  --shadow: none;
+  font-family: var(--mc-text);
+}
+:root[data-skin="minecraft"][data-theme="dark"] {
+  --mc-panel: #3d3d45;
+  --mc-ink: #ececec;
+  --mc-hi: #63636d;
+  --mc-lo: #1d1d22;
+  --mc-slot: #2a2a30;
+  --mc-btn-face: #5b5b5b;
+  --mc-slot-bevel: inset 2px 2px 0 #141417, inset -2px -2px 0 #6a6a74;
+  --muted: #b9b9c2;
+  --line: #22222a;
+  --positive: #55ff55;
+  --danger: #ff6b6b;
+  --card-bg: #2a2a2e;
+}
+
+/* ---------- Page & world ---------- */
+:root[data-skin="minecraft"], :root[data-skin="minecraft"] body { background: #1c140d; }
+:root[data-skin="minecraft"] body, :root[data-skin="minecraft"] .phone-canvas, :root[data-skin="minecraft"] .transaction-screen,
+:root[data-skin="minecraft"] .home-page, :root[data-skin="minecraft"] .minimal-page, :root[data-skin="minecraft"] .manager-screen,
+:root[data-skin="minecraft"] .profile-page, :root[data-skin="minecraft"] .search-page { background-color: transparent; background-image: none; }
+:root[data-skin="minecraft"] .phone-canvas { isolation: isolate; }
+:root[data-skin="minecraft"] .block-world { left: 0; overflow: hidden; pointer-events: none; position: absolute; right: 0; top: 0; z-index: -1; }
+:root[data-skin="minecraft"] .block-world canvas { display: block; image-rendering: pixelated; }
+:root[data-skin="minecraft"] * { border-radius: 0 !important; }
+:root[data-skin="minecraft"] .donut, :root[data-skin="minecraft"] .donut > div { border-radius: 50% !important; }
+:root[data-skin="minecraft"] button, :root[data-skin="minecraft"] input, :root[data-skin="minecraft"] select, :root[data-skin="minecraft"] textarea { font-family: var(--mc-text); }
+
+/* Text that sits straight on the blocks: white with the GUI drop shadow, on a dark backing. */
+:root[data-skin="minecraft"] .page-title, :root[data-skin="minecraft"] .month-label-button,
+:root[data-skin="minecraft"] .home-page > .empty-note, :root[data-skin="minecraft"] .summary-total-copy, :root[data-skin="minecraft"] .section-title {
+  color: #ffffff; text-shadow: var(--mc-shadow-text);
+}
+:root[data-skin="minecraft"] .day-header {
+  background: rgb(0 0 0 / .6); box-shadow: 0 0 0 3px rgb(0 0 0 / .6); color: #f0f0f0; font-family: var(--mc-num); font-size: 17px; font-weight: 400; line-height: 18px; text-shadow: var(--mc-shadow-text); width: fit-content;
+}
+:root[data-skin="minecraft"] .ledger-totals span {
+  background: rgb(0 0 0 / .62); box-shadow: 0 0 0 5px rgb(0 0 0 / .62), 0 0 0 7px rgb(0 0 0 / .4); color: #d8d8d8; text-shadow: var(--mc-shadow-text);
+}
+:root[data-skin="minecraft"] .ledger-totals b { color: #ffffff; font-family: var(--mc-num); font-size: 29px; font-weight: 400; letter-spacing: .5px; line-height: 30.8px; }
+:root[data-skin="minecraft"] .ledger-totals b.positive { color: #55ff55 !important; }
+:root[data-skin="minecraft"] .ledger-totals b.negative { color: #ff6b6b !important; }
+
+/* ---------- Numbers in Jersey 10 (sized up, original line boxes kept) ---------- */
+:root[data-skin="minecraft"] .month-label-button strong { font-family: var(--mc-num); font-size: 23px; font-weight: 400; letter-spacing: .5px; line-height: 23.8px; }
+:root[data-skin="minecraft"] .card-value { font-family: var(--mc-num); font-size: clamp(40px, 11.7vw, 52px); font-weight: 400; letter-spacing: .5px; line-height: calc(clamp(30px, 9vw, 40px) * 1.1); text-shadow: 3px 3px 0 #000; }
+:root[data-skin="minecraft"] .card-change, :root[data-skin="minecraft"] .card-foreign { font-family: var(--mc-num); font-size: 19px; font-weight: 400; letter-spacing: .4px; line-height: 19.6px; text-shadow: 2px 2px 0 #000; }
+:root[data-skin="minecraft"] .row-amount b, :root[data-skin="minecraft"] .holding-number b, :root[data-skin="minecraft"] .profit-line b { font-family: var(--mc-num); font-size: 22px; font-weight: 400; letter-spacing: .4px; line-height: 22.4px; }
+:root[data-skin="minecraft"] .row-amount small, :root[data-skin="minecraft"] .holding-number small { font-family: var(--mc-num); font-size: 17px; letter-spacing: .3px; line-height: 18.2px; }
+:root[data-skin="minecraft"] .side-total, :root[data-skin="minecraft"] .rate-line { font-family: var(--mc-num); font-size: 19px; font-weight: 400; letter-spacing: .4px; line-height: 19.6px; }
+:root[data-skin="minecraft"] .summary-total-copy strong, :root[data-skin="minecraft"] .profit-card > strong { font-family: var(--mc-num); font-size: 40px; font-weight: 400; letter-spacing: .5px; line-height: 42px; }
+:root[data-skin="minecraft"] .summary-total-copy small { font-family: var(--mc-num); font-size: 18px; line-height: 20px; }
+:root[data-skin="minecraft"] input[type="date"], :root[data-skin="minecraft"] input[type="time"], :root[data-skin="minecraft"] input[type="number"], :root[data-skin="minecraft"] input[inputmode="decimal"], :root[data-skin="minecraft"] input[inputmode="numeric"] { font-family: var(--mc-num); font-size: 21px; letter-spacing: .5px; line-height: 22px; }
+
+/* ---------- Container panels (Java inventory/container background) ---------- */
+:root[data-skin="minecraft"] .form-card, :root[data-skin="minecraft"] .side-card, :root[data-skin="minecraft"] .confirm-card, :root[data-skin="minecraft"] .empty-accounts,
+:root[data-skin="minecraft"] .value-chart, :root[data-skin="minecraft"] .boundary-toggle, :root[data-skin="minecraft"] .profile-plan, :root[data-skin="minecraft"] .profile-account,
+:root[data-skin="minecraft"] .profile-menu, :root[data-skin="minecraft"] .search-results .date-groups, :root[data-skin="minecraft"] .search-range, :root[data-skin="minecraft"] .search-page > header label {
+  background-color: var(--mc-panel); border-color: #000; box-shadow: var(--mc-bevel); color: var(--mc-ink);
+}
+:root[data-skin="minecraft"] .profile-hero { background: #5f8f3f var(--mc-dirt); background-blend-mode: normal; border-color: #000; box-shadow: inset 0 6px 0 #6ab43f, inset 0 9px 0 #4a8a2f; color: #ffffff; text-shadow: var(--mc-shadow-text); }
+:root[data-skin="minecraft"] .profile-hero { background-size: 64px 64px; image-rendering: pixelated; }
+:root[data-skin="minecraft"] .side-title, :root[data-skin="minecraft"] .field > span, :root[data-skin="minecraft"] .card-title, :root[data-skin="minecraft"] .form-hint { color: var(--mc-ink); }
+:root[data-skin="minecraft"] .side-title { letter-spacing: .02em; }
+
+/* Bottom sheets and dialogs = container screens */
+:root[data-skin="minecraft"] .sheet { background-color: var(--mc-panel); box-shadow: 0 0 0 2px #000, var(--mc-bevel); }
+:root[data-skin="minecraft"] .sheet-header { border-bottom-color: var(--mc-lo); }
+:root[data-skin="minecraft"] .sheet-header h2 { color: var(--mc-ink); }
+:root[data-skin="minecraft"] .sheet-footer { background-color: var(--mc-panel); border-top-color: var(--mc-lo); }
+:root[data-skin="minecraft"] .sheet-scrim { background: rgb(16 16 16 / .6); }
+
+/* ---------- List rows = slot strips on a panel ---------- */
+:root[data-skin="minecraft"] .activity-row, :root[data-skin="minecraft"] .breakdown > button, :root[data-skin="minecraft"] .holding-row, :root[data-skin="minecraft"] .price-row {
+  background-color: var(--mc-panel); border-bottom-color: #000; box-shadow: var(--mc-bevel-thin); color: var(--mc-ink);
+}
+:root[data-skin="minecraft"] .row-copy small { color: var(--muted); }
+:root[data-skin="minecraft"] .tone-income .row-amount b { color: var(--positive); }
+
+/* Category icon holders = item frames (icon image untouched) */
+:root[data-skin="minecraft"] .row-mark, :root[data-skin="minecraft"] .chip-icon, :root[data-skin="minecraft"] .entry-category-icon, :root[data-skin="minecraft"] .category-picker-icon, :root[data-skin="minecraft"] .ticker,
+:root[data-skin="minecraft"] .tone-income .row-mark, :root[data-skin="minecraft"] .tone-muted .row-mark {
+  background: var(--mc-item-frame) center / 100% 100% no-repeat; color: #ffffff; image-rendering: pixelated; text-shadow: var(--mc-shadow-text);
+}
+
+/* ---------- Buttons (Java button widget) ---------- */
+:root[data-skin="minecraft"] .icon-button, :root[data-skin="minecraft"] .primary-action, :root[data-skin="minecraft"] .ghost-action, :root[data-skin="minecraft"] .danger-outline,
+:root[data-skin="minecraft"] .sheet-close, :root[data-skin="minecraft"] .account-card-edit, :root[data-skin="minecraft"] .segmented button,
+:root[data-skin="minecraft"] .category-chips button, :root[data-skin="minecraft"] .tag-chips button, :root[data-skin="minecraft"] .search-page > header > button,
+:root[data-skin="minecraft"] .home-topbar .month-nav .icon-button {
+  background: var(--mc-btn-face) var(--mc-stone) center / 32px 32px; background-blend-mode: multiply; border-color: #000; box-shadow: var(--mc-btn); color: #ffffff; image-rendering: pixelated; text-shadow: var(--mc-shadow-text);
+}
+:root[data-skin="minecraft"] .icon-button:hover, :root[data-skin="minecraft"] .primary-action:hover, :root[data-skin="minecraft"] .segmented button:hover,
+:root[data-skin="minecraft"] .category-chips button:hover, :root[data-skin="minecraft"] .tag-chips button:hover, :root[data-skin="minecraft"] .sheet-close:hover,
+:root[data-skin="minecraft"] button:focus-visible { box-shadow: inset 0 0 0 2px #ffffff, inset 3px 3px 0 rgb(255 255 255 / .42), inset -3px -4px 0 rgb(0 0 0 / .42); color: #ffffa0; outline: none; }
+:root[data-skin="minecraft"] .icon-button:active, :root[data-skin="minecraft"] .primary-action:active, :root[data-skin="minecraft"] .segmented button:active,
+:root[data-skin="minecraft"] .category-chips button:active, :root[data-skin="minecraft"] .tag-chips button:active, :root[data-skin="minecraft"] .sheet-close:active { box-shadow: var(--mc-btn-down); }
+:root[data-skin="minecraft"] button:disabled { background-color: #2c2c2c; color: #a0a0a0; text-shadow: none; }
+:root[data-skin="minecraft"] .danger-action { background: #b0151a; box-shadow: var(--mc-btn); color: #fff; text-shadow: var(--mc-shadow-text); }
+:root[data-skin="minecraft"] .danger-outline { color: #ffb0b0; }
+:root[data-skin="minecraft"] .text-action { color: var(--mc-ink); }
+:root[data-skin="minecraft"] .category-chips .more-chip { background-color: #555; border-style: dashed; color: #e0e0e0; }
+
+/* Segmented controls: dark slot strip, selected = green selected tab */
+:root[data-skin="minecraft"] .segmented { background: #373737; box-shadow: inset 0 0 0 1px #000, inset 2px 2px 0 #1e1e1e, inset -2px -2px 0 #6a6a6a; }
+:root[data-skin="minecraft"] .segmented button.active, :root[data-skin="minecraft"] .category-chips button.active,
+:root[data-skin="minecraft"] .category-chips button[aria-pressed="true"], :root[data-skin="minecraft"] .tag-chips button[aria-pressed="true"] {
+  background: #3f8f3f; box-shadow: inset 0 0 0 1px #000, inset 3px 3px 0 #6fcf6f, inset -3px -4px 0 #1f4f1f; color: #ffffff;
+}
+:root[data-skin="minecraft"] .entry-category-grid > button[aria-pressed="true"] .entry-category-icon, :root[data-skin="minecraft"] .category-picker-grid > button[aria-pressed="true"] .category-picker-icon { box-shadow: 0 0 0 3px #ffffff, 0 0 0 5px #000; }
+
+/* ---------- Text fields (Java edit box) ---------- */
+:root[data-skin="minecraft"] .home-page input, :root[data-skin="minecraft"] .home-page select, :root[data-skin="minecraft"] .sheet input, :root[data-skin="minecraft"] .sheet select,
+:root[data-skin="minecraft"] .manager-screen input, :root[data-skin="minecraft"] .manager-screen select, :root[data-skin="minecraft"] .price-row input {
+  background-color: #000000; border-color: #a0a0a0; color: #ffffff; color-scheme: dark;
+}
+:root[data-skin="minecraft"] input:focus, :root[data-skin="minecraft"] select:focus { border-color: #ffffff !important; outline: none; }
+:root[data-skin="minecraft"] input::placeholder { color: #7f7f7f; }
+:root[data-skin="minecraft"] .search-page input { color: var(--mc-ink); }
+:root[data-skin="minecraft"] input[type="checkbox"][role="switch"] { background: #373737; box-shadow: inset 0 0 0 1px #000, inset 2px 2px 0 #1e1e1e; }
+:root[data-skin="minecraft"] input[type="checkbox"][role="switch"]:checked { background: #3f8f3f; }
+:root[data-skin="minecraft"] input[type="checkbox"][role="switch"]::after { background: #c6c6c6; box-shadow: inset 2px 2px 0 #fff, inset -2px -2px 0 #555, 0 0 0 1px #000; }
+
+/* ---------- Account cards = dark stone container ---------- */
+:root[data-skin="minecraft"] .account-card:not(.add-account-card) {
+  background: #565656 var(--mc-stone) center / 64px 64px; background-blend-mode: multiply; border-color: #000; box-shadow: inset 4px 4px 0 rgb(255 255 255 / .22), inset -4px -4px 0 rgb(0 0 0 / .55); image-rendering: pixelated;
+}
+:root[data-skin="minecraft"][data-theme="dark"] .account-card:not(.add-account-card) { background-color: #3a3a40; }
+:root[data-skin="minecraft"] .account-card.selected { box-shadow: inset 4px 4px 0 rgb(255 255 255 / .22), inset -4px -4px 0 rgb(0 0 0 / .55), 0 0 0 2px #000, 4px 6px 0 rgb(0 0 0 / .35); }
+:root[data-skin="minecraft"] .card-name { text-shadow: 2px 2px 0 #000; }
+:root[data-skin="minecraft"] .add-account-card { background: rgb(0 0 0 / .55); border-color: #ffffff; color: #ffffff; text-shadow: var(--mc-shadow-text); }
+:root[data-skin="minecraft"] .add-account-card small { color: #d0d0d0; }
+:root[data-skin="minecraft"] .account-dots button { background: #8b8b8b; box-shadow: 0 0 0 1px #000; }
+:root[data-skin="minecraft"] .account-dots button.active { background: #ffffff; }
+:root[data-skin="minecraft"] .profit-card { background: #3b3b3b var(--mc-stone) center / 64px 64px; background-blend-mode: multiply; box-shadow: 0 0 0 1px #000, inset 4px 4px 0 rgb(255 255 255 / .22), inset -4px -4px 0 rgb(0 0 0 / .55); image-rendering: pixelated; }
+
+/* Card text keeps bright game colours on the dark card */
+:root[data-skin="minecraft"] .account-card .positive { color: #55ff55 !important; }
+:root[data-skin="minecraft"] .account-card .negative { color: #ff6b6b !important; }
+
+/* ---------- Bottom nav = hotbar ---------- */
+:root[data-skin="minecraft"] .bottom-nav { box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #6b6b6b; }
+:root[data-skin="minecraft"] .bottom-nav button { background: rgb(139 139 139 / .28); box-shadow: inset 2px 2px 0 #1e1e1e, inset -2px -2px 0 #8b8b8b; }
+:root[data-skin="minecraft"] .bottom-nav button.active { background: rgb(255 255 255 / .12); box-shadow: inset 0 0 0 3px #ffffff, inset 0 0 0 4px #000, 0 0 0 1px #000; }
+:root[data-skin="minecraft"] .bottom-nav .nav-add { background: #17a34a; box-shadow: 0 0 0 1px #000, inset 3px 3px 0 #63e08f, inset -3px -3px 0 #0b5d29; color: #ffffff; }
+:root[data-skin="minecraft"] .bottom-nav .nav-add:active { box-shadow: 0 0 0 1px #000, inset 3px 3px 0 #0b5d29, inset -3px -3px 0 #63e08f; }
+
+/* Badge */
+:root[data-skin="minecraft"] .test-sheet-badge { background: #2b2b2b; color: #ffff55; text-shadow: 1px 1px 0 #3f3f00; }
+
+/* ---------- Mascot: baby chick ---------- */
+:root[data-skin="minecraft"] .hamster-z { color: #ffffff; font-family: var(--mc-text); font-weight: 700; text-shadow: 1px 1px 0 #000; }
+:root[data-skin="minecraft"] .mc-card-chick-2d { bottom: 0; height: 72px; left: 0; position: absolute; width: 104px; }
+:root[data-skin="minecraft"] .mc-card-chick-2d .mc-chick-2d { bottom: 0; height: 56px; left: 22px; position: absolute; width: 64px; }
+:root[data-skin="minecraft"] .sleeping-hamster.mc-card-chick svg.mc-chick-2d { height: 56px; width: 64px; }
+:root[data-skin="minecraft"] .mc-chick-breathe { animation: mc-breathe-2d 3s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes mc-breathe-2d { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.95); } }
+
+:root[data-skin="minecraft"] .mc-chick-slot { display: inline-block; position: relative; }
+:root[data-skin="minecraft"] .mc-chick-3d { display: block; inset: 0; perspective: 700px; position: absolute; }
+:root[data-skin="minecraft"] .mc-chick-rig { left: 46%; position: absolute; top: 62%; transform: rotateX(-18deg) rotateY(-38deg); transform-style: preserve-3d; }
+:root[data-skin="minecraft"] .mc-chick-rig span { transform-style: preserve-3d; }
+:root[data-skin="minecraft"] .mc-box { display: block; position: absolute; }
+:root[data-skin="minecraft"] .mc-face { display: block; position: absolute; background-image: var(--mc-fluff); background-blend-mode: multiply; background-size: 100% 100%; image-rendering: pixelated; }
+:root[data-skin="minecraft"] .mc-body .mc-face, :root[data-skin="minecraft"] .mc-head .mc-face { background-color: #f4d965; }
+:root[data-skin="minecraft"] .mc-body .mc-right, :root[data-skin="minecraft"] .mc-head .mc-right { background-color: #eccf5b; }
+:root[data-skin="minecraft"] .mc-body .mc-left, :root[data-skin="minecraft"] .mc-head .mc-left { background-color: #d6b947; }
+:root[data-skin="minecraft"] .mc-body .mc-top, :root[data-skin="minecraft"] .mc-head .mc-top { background-color: #fff0a2; }
+:root[data-skin="minecraft"] .mc-body .mc-bottom, :root[data-skin="minecraft"] .mc-head .mc-bottom { background-color: #c4a43b; }
+:root[data-skin="minecraft"] .mc-head .mc-face { filter: brightness(1.04); }
+:root[data-skin="minecraft"] .mc-wing .mc-face { background-color: #e2c250; }
+:root[data-skin="minecraft"] .mc-wing .mc-top { background-color: #f6e085; }
+:root[data-skin="minecraft"] .mc-beak .mc-face { background-color: #f39a2b; background-image: none; }
+:root[data-skin="minecraft"] .mc-beak .mc-top { background-color: #ffb54a; }
+:root[data-skin="minecraft"] .mc-leg .mc-face { background-color: #e07c1a; background-image: none; }
+:root[data-skin="minecraft"] .mc-eye { background: #141210; display: block; position: absolute; }
+:root[data-skin="minecraft"] .mc-eye.closed { background: #4a3414; }
+:root[data-skin="minecraft"] .mc-chick-3d.sleeping .mc-chick-breathe3d { animation: mc-breathe-3d 3s ease-in-out infinite; }
+:root[data-skin="minecraft"] .mc-chick-3d.sleeping .mc-chick-head { animation: mc-nod 6s ease-in-out infinite; transform-origin: 0 0; }
+@keyframes mc-breathe-3d { 0%, 100% { transform: translateY(0) scaleY(1); } 50% { transform: translateY(1px) scaleY(.97); } }
+@keyframes mc-nod { 0%, 100% { transform: rotateZ(0deg); } 45%, 60% { transform: rotateZ(7deg) translateY(1px); } }
+@media (prefers-reduced-motion: reduce) { :root[data-skin="minecraft"] .mc-chick-breathe, :root[data-skin="minecraft"] .mc-chick-breathe3d, :root[data-skin="minecraft"] .mc-chick-head { animation: none !important; } }
+:root[data-skin="minecraft"] .field input[type="date"], :root[data-skin="minecraft"] .field input[type="time"] { height: 46px; }
+/* Pixelify Sans runs wider than the app font: tighten chip labels so chips wrap exactly as before. */
+:root[data-skin="minecraft"] .category-chips button, :root[data-skin="minecraft"] .tag-chips button { font-size: 13px; letter-spacing: -.4px; }
+
+/* Empty states and summary copy sit on the blocks too */
+:root[data-skin="minecraft"] .summary-total-copy small, :root[data-skin="minecraft"] .breakdown > .empty-note, :root[data-skin="minecraft"] .search-empty, :root[data-skin="minecraft"] .search-empty * {
+  color: #ffffff; text-shadow: var(--mc-shadow-text);
+}
+:root[data-skin="minecraft"] .summary-total-copy, :root[data-skin="minecraft"] .breakdown > .empty-note, :root[data-skin="minecraft"] .search-empty > :not(.mc-chick-slot) {
+  background: rgb(0 0 0 / .55); box-shadow: 0 0 0 4px rgb(0 0 0 / .55);
+}
+
+/* Popovers, menus and confirm dialogs: Java item tooltip
+   (near-black purple panel, 1px purple gradient border). https://minecraft.wiki/w/Container */
+:root[data-skin="minecraft"] .month-picker-dialog,
+:root[data-skin="minecraft"] .confirm-card,
+:root[data-skin="minecraft"] .rollback-confirm,
+:root[data-skin="minecraft"] .error-details-dialog,
+:root[data-skin="minecraft"] .delete-menu {
+  --surface: transparent; --text: #ffffff; --muted: #aaaaaa; --line: #3a1a6e; --edge: #5000ff;
+  --chip-on: #3f8f3f; --chip-text: #ffffff;
+  background: rgb(16 0 16 / .94) !important; color: #ffffff;
+  border-color: rgb(16 0 16) !important;
+  box-shadow: inset 0 0 0 2px #4400d8, inset 0 -6px 12px -6px #28007f, 0 0 0 1px rgb(16 0 16) !important;
+  text-shadow: 1px 1px 0 #3f3f3f;
+}
+:root[data-skin="minecraft"] .month-picker-dialog h2,
+:root[data-skin="minecraft"] .confirm-card h3,
+:root[data-skin="minecraft"] .rollback-confirm h3,
+:root[data-skin="minecraft"] .error-details-dialog h2 { color: #ffffff; }
+:root[data-skin="minecraft"] .confirm-card p,
+:root[data-skin="minecraft"] .rollback-confirm p { color: #aaaaaa; }
+:root[data-skin="minecraft"] .month-picker-selection { color: #ffff55; font-family: var(--mc-num); font-weight: 400; }
+:root[data-skin="minecraft"] .month-picker-grid button { color: #ffffff; }
+:root[data-skin="minecraft"] .month-picker-grid button[aria-pressed="true"] {
+  background: #3f8f3f; border-color: #000;
+  box-shadow: inset 0 0 0 1px #000, inset 3px 3px 0 #6fcf6f, inset -3px -4px 0 #1f4f1f;
+}
+:root[data-skin="minecraft"] .month-picker-dialog > footer button,
+:root[data-skin="minecraft"] .confirm-actions button,
+:root[data-skin="minecraft"] .rollback-confirm button,
+:root[data-skin="minecraft"] .error-details-dialog footer button {
+  background: var(--mc-btn-face) var(--mc-stone) center / 32px 32px; background-blend-mode: multiply;
+  box-shadow: var(--mc-btn); color: #ffffff; text-shadow: var(--mc-shadow-text);
+  image-rendering: pixelated; border-color: #000;
+}
+:root[data-skin="minecraft"] .month-picker-dialog > footer .month-picker-current { background: transparent; box-shadow: none; }
+
+/* Toasts: Java toast frame (dark panel, grey pixel rim, yellow title). https://minecraft.wiki/w/Toasts */
+:root[data-skin="minecraft"] .toast,
+:root[data-skin="minecraft"] .toast.notice {
+  --text: #ffffff; --muted: #aaaaaa; --surface: #212121; --edge: #000;
+  background: #212121 !important; color: #ffffff !important;
+  border-color: #000 !important;
+  box-shadow: inset 0 0 0 2px #555555, inset 4px 4px 0 #3a3a3a, inset -4px -4px 0 #141414, 0 4px 0 rgb(0 0 0 / .35) !important;
+  text-shadow: 1px 1px 0 #000;
+}
+:root[data-skin="minecraft"] .toast.notice > span,
+:root[data-skin="minecraft"] .toast-details > span { color: #ffff55; }
+:root[data-skin="minecraft"] .toast-details small { color: #aaaaaa; }
+:root[data-skin="minecraft"] .toast-dismiss { color: #ffffff; text-decoration: underline; }
+:root[data-skin="minecraft"] .month-picker-year-nav > :not(button) { font-family: var(--mc-num); font-size: 22px; font-weight: 400; line-height: 22px; letter-spacing: .5px; }
+/* Rows now have a panel face, so keep content off the bevel edges (horizontal only; row height unchanged). */
+:root[data-skin="minecraft"] .activity-row, :root[data-skin="minecraft"] .breakdown > button,
+:root[data-skin="minecraft"] .holding-row, :root[data-skin="minecraft"] .price-row { padding-left: 10px; padding-right: 12px; }
+:root[data-skin="minecraft"] .category-list strong { font-size: 11px; letter-spacing: -.45px; line-height: 14.4px; }
+:root[data-skin="minecraft"] .skin-picker { background: var(--mc-panel); box-shadow: var(--mc-bevel-thin); }
+:root[data-skin="minecraft"] .skin-choice { background: var(--mc-btn-face) var(--mc-stone) center / 32px 32px; background-blend-mode: multiply; border-color: #000; box-shadow: var(--mc-btn); color: #fff; text-shadow: var(--mc-shadow-text); }
+:root[data-skin="minecraft"] .skin-choice[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #fff, inset 3px 3px 0 rgb(255 255 255 / .42), inset -3px -4px 0 rgb(0 0 0 / .42); }
+:root[data-skin="minecraft"] .profile-menu .skin-choice > span, :root[data-skin="minecraft"] .profile-menu .skin-choice > b { color: #fff; }
+:root[data-skin="minecraft"] .profile-menu .skin-choice + .skin-choice { border-top: 0; margin-top: 6px; }

@@ -30,6 +30,7 @@ import { ConfirmDialog } from '../ui/Sheet'
 import { currentVisualState } from '../visual-qa/screens'
 import startupError from './startupError'
 import { isAllowedSheetTitle } from '../schema/sheetSafety'
+import useSkin from '../theme/useSkin'
 
 const MeowJotImportPage = lazy(() => import('../imports/MeowJotImportPage'))
 const ReceiptImportModal = lazy(() => import('../receipts/ReceiptImportModal'))
@@ -40,6 +41,7 @@ type Screen = 'home' | 'profile' | 'sheet' | 'meowjot-import' | 'summary' | 'sea
 type Entry = { group?: LedgerGroup }
 
 export default function App() {
+  const { skin } = useSkin()
   const visualState = currentVisualState()
   const initialScreen: Screen = visualState?.startsWith('categories') ? 'categories'
     : visualState?.startsWith('summary') ? 'summary'
@@ -363,6 +365,7 @@ export default function App() {
   }
   return (
     <div className={`phone-canvas screen-${screen}`} data-visual-ready="true">
+      {skin.Background && <skin.Background />}
       {sheetBlocked && <div className="schema-readonly-banner" role="alert">This test build won't change this sheet</div>}
       {status.spreadsheetName && status.spreadsheetName !== 'NgernPaiNai_data' && <div className="test-sheet-badge" role="status">TEST DATA: {status.spreadsheetName}</div>}
       {readOnly && <div className="schema-readonly-banner" role="alert">{status.sheetSchemaMessage ?? `This sheet was created with format v${status.sheetSchemaVersion}. Update the app to make changes.`}</div>}

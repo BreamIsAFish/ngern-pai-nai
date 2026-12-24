@@ -7,4 +7,7 @@
   } catch { /* Storage can be unavailable in a webview. */ }
   document.documentElement.dataset.theme = saved === 'light' || saved === 'dark'
     ? saved : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  let skin = null
+  try { skin = localStorage.getItem('ngern-skin') } catch { /* Storage can be unavailable in a webview. */ }
+  document.documentElement.dataset.skin = skin === 'minecraft' ? skin : 'paper-butter'
 })()

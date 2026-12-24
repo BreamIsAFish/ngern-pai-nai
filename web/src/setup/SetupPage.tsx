@@ -1,4 +1,4 @@
-import Hamster from '../ui/Hamster'
+import Mascot from '../theme/Mascot'
 import Icon from '../ui/Icon'
 
 interface SetupPageProps {
@@ -27,7 +27,7 @@ export default function SetupPage({ busy, error, onConnect }: SetupPageProps) {
         </div>
 
         <div className="setup-illustration" aria-hidden="true">
-          <Hamster pose="seed" size={180} />
+          <Mascot pose="seed" size={180} />
           <div className="receipt-card">
             <span />
             <span />

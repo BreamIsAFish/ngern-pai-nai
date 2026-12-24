@@ -1,4 +1,4 @@
-import Hamster from './Hamster'
+import Mascot from '../theme/Mascot'
 import { useRef, useState } from 'react'
 import type { ReactNode, TouchEvent } from 'react'
 import getPullStage from './getPullStage'
@@ -57,7 +57,7 @@ export default function PullToRefresh({ children, refreshing, onRefresh }: PullT
       onTouchStart={startPull}
     >
       <div aria-live="polite" className="pull-refresh-indicator">
-        <Hamster className="pull-refresh-hamster" pose="seed" size={36} />
+        <Mascot className="pull-refresh-hamster" pose="seed" size={36} />
         <span>{message}</span>
       </div>
       {children}

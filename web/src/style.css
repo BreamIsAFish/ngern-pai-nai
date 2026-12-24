@@ -100,6 +100,13 @@ h1, h2, h3, p { margin: 0; }
 a { color: inherit; }
 .icon { display: block; flex-shrink: 0; }
 .phone-canvas { margin: 0 auto; max-width: 430px; min-height: 100vh; overflow-x: clip; position: relative; }
+.skin-picker { display: flex; gap: 10px; padding: 12px 16px; }
+.skin-choice { align-items: center; background: var(--surface); border: 1px solid var(--line); color: var(--text); display: flex; flex: 1; gap: 8px; justify-content: center; min-height: 48px; }
+.skin-choice[aria-pressed="true"] { border-color: var(--text); }
+.skin-preview { align-items: center; display: inline-flex; height: 28px; justify-content: center; width: 28px; }
+.paper-skin-preview { font-size: 22px; }
+.minecraft-skin-preview { background: #8b8b8b; box-shadow: inset 2px 2px 0 #fff, inset -2px -2px 0 #555; }
+.minecraft-skin-preview i { background: #f4d965; border: 2px solid #3f3f3f; height: 15px; width: 15px; }
 
 /* Shared paper surfaces and actions. */
 .primary-action, .button, .manager-add-button, .save-entry {

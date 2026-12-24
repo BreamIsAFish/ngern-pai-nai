@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import SleepingHamster from '../accounts/SleepingHamster'
+import CardMascot from '../theme/CardMascot'
 import { money, signedThb, thb } from '../ledger/format'
 
 export interface CardFigure { id: string; name: string; value: number; change: number; foreign?: { amount: number; currency: string } }
@@ -68,7 +68,7 @@ export default function AccountCarousel({ cards, selected, readOnly, onSelect, o
         const active = card.id === selected
         return <div className="account-card-wrap" data-account={card.id} key={card.id}>
           <button aria-label={`${card.name}, ${thb(card.value)}`} aria-pressed={active} className={`account-card ${active ? 'selected' : ''}`} data-account={card.id} onClick={() => { onSelect(card.id); if (card.id !== 'all') onOpenAccount(card.id) }} type="button">
-            {active && <SleepingHamster />}
+            {active && <CardMascot />}
             <span className="card-name">{card.name}</span>
             <strong className={`card-value ${card.value < 0 ? 'negative' : ''}`}>{thb(card.value)}</strong>
             <small className="card-foreign">{card.foreign ? money(card.foreign.amount, card.foreign.currency) : ' '}</small>
