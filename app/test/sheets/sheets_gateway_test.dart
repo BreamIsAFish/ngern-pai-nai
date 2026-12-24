@@ -10,6 +10,23 @@ void main() {
     expect(SheetsGateway.spreadsheetName, 'NgernPaiNai_data');
   });
 
+  test('builds production backup names with UTC seconds and local date', () {
+    expect(
+      SheetsGateway.backupCopyName(DateTime.utc(2026, 12, 24, 12)),
+      '1798113600-backup-2026-12-24',
+    );
+  });
+
+  test('plans Drive parent changes only when the folder is missing', () {
+    expect(SheetsGateway.driveParentMove('app-folder', ['app-folder']), isNull);
+    final move = SheetsGateway.driveParentMove('app-folder', [
+      'root-parent',
+      'other',
+    ]);
+    expect(move?.addParent, 'app-folder');
+    expect(move?.removeParents, ['root-parent', 'other']);
+  });
+
   test(
     'rejects receipt writes without an explicitly selected account and holding',
     () {

@@ -2,6 +2,8 @@
 
 A migration converts a workbook in the web app on startup, under a sheet lock, after a Drive backup, then saves it with one atomic write.
 
+The production app stores its sheet in `ngern-pai-nai/` and creates Drive backups in `ngern-pai-nai/backup/`.
+
 | Format | Released with | Stored as | What changes (per tab) | Undo |
 | --- | --- | --- | --- | --- |
 | v1 | git tag v1 | `schema_version=3` | — | — |

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:math';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -17,6 +18,13 @@ import '../transactions/transaction.dart';
 
 class SheetRateLimited implements Exception {}
 
+class DriveParentMove {
+  const DriveParentMove({required this.addParent, required this.removeParents});
+
+  final String addParent;
+  final List<String> removeParents;
+}
+
 class SheetsGateway {
   SheetsGateway({
     required GoogleAuthService auth,
@@ -25,6 +33,9 @@ class SheetsGateway {
   }) : _auth = auth,
        _store = store,
        _uuid = uuid;
+
+  String? _appFolderId;
+  String? _backupFolderId;
 
   static const defaultSpreadsheetName = 'NgernPaiNai_data';
   static const spreadsheetName = String.fromEnvironment(
@@ -476,12 +487,19 @@ class SheetsGateway {
     final id = await _requireSpreadsheetId();
     final client = await _auth.authenticatedClient();
     try {
-      final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(
-        ':',
-        '-',
-      );
+      final now = DateTime.now();
+      final isProduction = spreadsheetName == defaultSpreadsheetName;
+      final backupFolderId = isProduction
+          ? await _tryGetBackupFolderId(drive.DriveApi(client))
+          : null;
+      final stamp = now.toUtc().toIso8601String().replaceAll(':', '-');
       final file = await drive.DriveApi(client).files.copy(
-        drive.File(name: '$spreadsheetName backup before v$from→v$to $stamp'),
+        drive.File(
+          name: isProduction
+              ? backupCopyName(now)
+              : '$spreadsheetName backup before v$from→v$to $stamp',
+          parents: backupFolderId == null ? null : [backupFolderId],
+        ),
         id,
         $fields: 'id,name,webViewLink',
       );
@@ -1500,7 +1518,37 @@ class SheetsGateway {
       }
       spreadsheetId ??= await _findSpreadsheet(driveApi);
       final isNew = spreadsheetId == null;
+      String? productionFolderId;
+      if (spreadsheetName == defaultSpreadsheetName) {
+        productionFolderId = await _tryGetAppFolderId(driveApi);
+      }
       spreadsheetId ??= await _createSpreadsheet(api);
+      if (spreadsheetName == defaultSpreadsheetName) {
+        try {
+          final folderId =
+              productionFolderId ?? await _getAppFolderId(driveApi);
+          final file =
+              await driveApi.files.get(spreadsheetId, $fields: 'id,parents')
+                  as drive.File;
+          final move = driveParentMove(folderId, file.parents ?? const []);
+          if (move != null) {
+            await driveApi.files.update(
+              drive.File(),
+              spreadsheetId,
+              addParents: move.addParent,
+              removeParents: move.removeParents.isEmpty
+                  ? null
+                  : move.removeParents.join(','),
+              $fields: 'id,parents',
+            );
+          }
+        } catch (error) {
+          developer.log(
+            'Could not place production spreadsheet in Drive folder: $error',
+            name: 'SheetsGateway',
+          );
+        }
+      }
       await _store.write(
         accountId: account.id,
         spreadsheetId: spreadsheetId,
@@ -2570,6 +2618,99 @@ class SheetsGateway {
       pageSize: 10,
     );
     return result.files?.where((file) => file.id != null).firstOrNull?.id;
+  }
+
+  static String backupCopyName(DateTime now) {
+    final seconds = now.toUtc().millisecondsSinceEpoch ~/ 1000;
+    final date =
+        '${now.year.toString().padLeft(4, '0')}'
+        '-${now.month.toString().padLeft(2, '0')}'
+        '-${now.day.toString().padLeft(2, '0')}';
+    return '$seconds-backup-$date';
+  }
+
+  static DriveParentMove? driveParentMove(
+    String desiredParent,
+    List<String> currentParents,
+  ) {
+    if (currentParents.contains(desiredParent)) return null;
+    return DriveParentMove(
+      addParent: desiredParent,
+      removeParents: List.unmodifiable(currentParents),
+    );
+  }
+
+  Future<String?> _tryGetAppFolderId(drive.DriveApi api) async {
+    try {
+      return await _getAppFolderId(api);
+    } catch (error) {
+      developer.log(
+        'Could not prepare production Drive folder: $error',
+        name: 'SheetsGateway',
+      );
+      return null;
+    }
+  }
+
+  Future<String?> _tryGetBackupFolderId(drive.DriveApi api) async {
+    try {
+      return await _getBackupFolderId(api);
+    } catch (error) {
+      developer.log(
+        'Could not prepare backup Drive folder: $error',
+        name: 'SheetsGateway',
+      );
+      return null;
+    }
+  }
+
+  Future<String> _getAppFolderId(drive.DriveApi api) async {
+    return _appFolderId ??= await _findOrCreateFolder(
+      api,
+      'ngern-pai-nai',
+      'root',
+    );
+  }
+
+  Future<String> _getBackupFolderId(drive.DriveApi api) async {
+    final appFolderId = await _getAppFolderId(api);
+    return _backupFolderId ??= await _findOrCreateFolder(
+      api,
+      'backup',
+      appFolderId,
+    );
+  }
+
+  Future<String> _findOrCreateFolder(
+    drive.DriveApi api,
+    String name,
+    String parentId,
+  ) async {
+    final queryParent = parentId == 'root'
+        ? "'root' in parents"
+        : "'$parentId' in parents";
+    final result = await api.files.list(
+      q: "name = '$name' and mimeType = 'application/vnd.google-apps.folder' and trashed = false and $queryParent",
+      spaces: 'drive',
+      orderBy: 'createdTime',
+      pageSize: 100,
+      $fields: 'files(id,createdTime)',
+    );
+    final existing = result.files?.where((file) => file.id != null).firstOrNull;
+    if (existing?.id != null) return existing!.id!;
+    final created = await api.files.create(
+      drive.File(
+        name: name,
+        mimeType: 'application/vnd.google-apps.folder',
+        parents: parentId == 'root' ? null : [parentId],
+      ),
+      $fields: 'id',
+    );
+    final id = created.id;
+    if (id == null) {
+      throw StateError('Drive did not return an ID for $name folder');
+    }
+    return id;
   }
 
   Future<String> _createSpreadsheet(sheets.SheetsApi api) async {
