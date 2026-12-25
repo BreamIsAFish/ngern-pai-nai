@@ -56,16 +56,17 @@ export default function BlockWorld() {
     let lastKey = ''
     const draw = () => {
       const night = document.documentElement.dataset.theme === 'dark'
+      box.style.height = '0px'
       const width = page.clientWidth, height = Math.max(page.scrollHeight, window.innerHeight)
+      box.style.height = `${height}px`
       const key = `${width}x${height}:${night}`
       if (key === lastKey) return
       lastKey = key
       const cols = Math.ceil(width / BLOCK), rows = Math.ceil(height / BLOCK)
       canvas.width = cols * T
       canvas.height = rows * T
-      canvas.style.width = `${cols * BLOCK}px`
+      canvas.style.width = `${cols * BLOCK}px` // whole blocks; the box (overflow hidden) crops the extra
       canvas.style.height = `${rows * BLOCK}px`
-      box.style.height = `${height}px`
       const ctx = canvas.getContext('2d')!
       ctx.imageSmoothingEnabled = false
       const r = rand(7)
