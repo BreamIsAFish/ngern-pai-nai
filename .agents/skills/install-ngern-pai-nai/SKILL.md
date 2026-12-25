@@ -65,6 +65,16 @@ An unsigned build cannot be installed. Do not report compilation success as inst
 
 Xcode's device services may be inaccessible inside the command sandbox even when Xcode is correctly installed. If errors explicitly indicate sandbox restrictions or CoreDevice service initialization fails, use the permitted elevated execution path for the same focused command. Distinguish an execution restriction from a missing phone or broken Xcode setup.
 
+## TEST app (dev preview)
+
+Only when the user asks for the TEST app. It has its own bundle identifier (`info.kruayhom.ngernpainai.dev`), name ("Ngern Test") and a DEV icon, so it installs next to the live app and never replaces it. `NPN_VARIANT=test` selects it (see `app/ios/Flutter/AppVariant.xcconfig`); without it the build is the live app, unchanged.
+
+```sh
+NPN_VARIANT=test fvm flutter build ios --release --dart-define=WEB_APP_URL=https://dev.ngern-pai-nai.kruayhom.info "--dart-define=SPREADSHEET_NAME=NgernPaiNai_data TEST 2"
+```
+
+Confirm the built `Info.plist` says `info.kruayhom.ngernpainai.dev` before installing, then install and launch with that bundle identifier.
+
 ## Install and launch
 
 Substitute the actual selected identifier and verified app path:

@@ -1,0 +1,11 @@
+// App variant. The live app is the default. A TEST build sets the
+// environment variable NPN_VARIANT=test, which installs next to the live app.
+NPN_BUNDLE_ID_ = info.kruayhom.ngernpainai
+NPN_DISPLAY_NAME_ = Ngern Pai Nai
+NPN_APP_ICON_ = AppIcon
+NPN_BUNDLE_ID_test = info.kruayhom.ngernpainai.dev
+NPN_DISPLAY_NAME_test = Ngern Test
+NPN_APP_ICON_test = AppIconTest
+NPN_BUNDLE_ID = $(NPN_BUNDLE_ID_$(NPN_VARIANT))
+NPN_DISPLAY_NAME = $(NPN_DISPLAY_NAME_$(NPN_VARIANT))
+NPN_APP_ICON = $(NPN_APP_ICON_$(NPN_VARIANT))
