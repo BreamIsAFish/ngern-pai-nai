@@ -1,3 +1,5 @@
+import useSkin from '../theme/useSkin'
+
 type IconName =
   | 'arrow-down' | 'arrow-up' | 'back' | 'budget' | 'calendar' | 'card'
   | 'chart' | 'chevron-right' | 'close' | 'filter' | 'grid' | 'home'
@@ -48,6 +50,8 @@ const paths: Record<IconName, string> = {
 }
 
 export default function Icon({ name, size = 20 }: IconProps) {
+  const SkinIcon = useSkin().skin.icons?.[name]
+  if (SkinIcon) return <SkinIcon size={size} />
   return (
     <svg
       aria-hidden="true"

@@ -1,7 +1,9 @@
 import { createElement, type ComponentType } from 'react'
 import Hamster from '../../ui/Hamster'
 import SleepingHamster from '../../accounts/SleepingHamster'
-import { Chick2D, Chick3D } from './minecraft/Chick'
+import { Chick3D } from './minecraft/Chick'
+import CardWalker from './minecraft/CardWalker'
+import { pixelIcons } from './minecraft/PixelIcons'
 import BlockWorld from './minecraft/BlockWorld'
 import { installSkinTextures } from './minecraft/textures'
 
@@ -14,6 +16,8 @@ export interface Skin {
   Mascot: ComponentType<MascotProps>
   CardMascot: ComponentType
   Background?: ComponentType
+  /** Optional replacements for app icons, by Icon name. Missing names keep the default icon. */
+  icons?: Record<string, ComponentType<{ size: number }>>
   load?: () => Promise<unknown>
 }
 
@@ -25,19 +29,11 @@ function MinecraftMascot({ pose = 'peek', size = 120, className }: MascotProps) 
     createElement(Chick3D, { sleeping: pose === 'sleep', u: size / 16 }))
 }
 
-function MinecraftCardMascot() {
-  return createElement('span', { 'aria-hidden': true, className: 'sleeping-hamster mc-card-chick' },
-    createElement('i', { className: 'hamster-z hamster-z-one' }, 'z'),
-    createElement('i', { className: 'hamster-z hamster-z-two' }, 'z'),
-    createElement('i', { className: 'hamster-z hamster-z-three' }, 'Z'),
-    createElement('span', { className: 'mc-card-chick-2d' }, createElement(Chick2D)))
-}
-
 export const skins: Skin[] = [
   { id: 'paper-butter', name: 'Paper Butter', preview: PaperPreview, Mascot: Hamster, CardMascot: SleepingHamster },
   {
     id: 'minecraft', name: 'Minecraft', preview: MinecraftPreview, Mascot: MinecraftMascot,
-    CardMascot: MinecraftCardMascot, Background: BlockWorld,
+    CardMascot: CardWalker, Background: BlockWorld, icons: pixelIcons,
     load: async () => {
       await Promise.all([import('./minecraft/skin.css'), import('@fontsource/jersey-10'), import('@fontsource/pixelify-sans')])
       installSkinTextures()

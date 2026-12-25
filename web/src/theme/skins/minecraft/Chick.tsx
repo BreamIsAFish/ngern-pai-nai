@@ -1,40 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 
-// Minecraft skin mascot: an original blocky baby chick, in a flat 2D sprite and a CSS 3D model.
-
-// ---- 2D sprite (side view, facing right), one character per pixel ----
-const SPRITE_SLEEP = [
-  '................',
-  '......LLLL......',
-  '....LLYYYYLL....',
-  '...LYYYYYYYYL...',
-  '..LYYYYYYYEEYO..',
-  '..YYYYYYYYYYYOo.',
-  '..YYWWWYYYYYYY..',
-  '.YYWWWWWYYYYYYY.',
-  '.YYYWWWWYYYYYYY.',
-  '.DYYYYYYYYYYYYD.',
-  '.DDYYYYYYYYYYDD.',
-  '..DDDYYYYYYDDD..',
-  '.....o....o.....',
-  '....oo...oo.....',
-]
-const SPRITE_AWAKE = SPRITE_SLEEP.map((row, y) => (y === 4 ? '..LYYYYYYYYKYO..' : row))
-const COLORS: Record<string, string> = {
-  L: '#fff4b8', Y: '#f7df6a', D: '#d3b244', W: '#e6c552', O: '#f39a2b', o: '#d0731a', E: '#4a3414', K: '#1d1a14',
-}
-
-export function Chick2D({ sleeping = true }: { sleeping?: boolean }) {
-  const rows = sleeping ? SPRITE_SLEEP : SPRITE_AWAKE
-  const rects: ReactNode[] = []
-  rows.forEach((row, y) => [...row].forEach((ch, x) => {
-    if (ch !== '.') rects.push(<rect key={`${x}-${y}`} x={x} y={y} width="1.02" height="1.02" fill={COLORS[ch]} />)
-  }))
-  return <svg className="mc-chick-2d" viewBox="0 0 16 14" shapeRendering="crispEdges" aria-hidden="true">
-    <ellipse cx="7" cy="13.7" rx="5" ry=".5" fill="rgba(0,0,0,.25)" />
-    <g className="mc-chick-breathe">{rects}</g>
-  </svg>
-}
+// Minecraft skin mascot: an original blocky baby chick as a CSS 3D model. The card's walking chick is CardWalker.
 
 // ---- 3D model: cuboids with six faces each ----
 interface BoxProps { w: number; h: number; d: number; x: number; y: number; z: number; tone: 'body' | 'head' | 'beak' | 'leg' | 'wing'; className?: string; side?: ReactNode }

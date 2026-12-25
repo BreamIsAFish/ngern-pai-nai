@@ -185,9 +185,6 @@
 
 /* ---------- Mascot: baby chick ---------- */
 :root[data-skin="minecraft"] .hamster-z { color: #ffffff; font-family: var(--mc-text); font-weight: 700; text-shadow: 1px 1px 0 #000; }
-:root[data-skin="minecraft"] .mc-card-chick-2d { bottom: 0; height: 72px; left: 0; position: absolute; width: 104px; }
-:root[data-skin="minecraft"] .mc-card-chick-2d .mc-chick-2d { bottom: 0; height: 56px; left: 22px; position: absolute; width: 64px; }
-:root[data-skin="minecraft"] .sleeping-hamster.mc-card-chick svg.mc-chick-2d { height: 56px; width: 64px; }
 :root[data-skin="minecraft"] .mc-chick-breathe { animation: mc-breathe-2d 3s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
 @keyframes mc-breathe-2d { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.95); } }
 
@@ -286,3 +283,42 @@
 :root[data-skin="minecraft"] .skin-choice[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #fff, inset 3px 3px 0 rgb(255 255 255 / .42), inset -3px -4px 0 rgb(0 0 0 / .42); }
 :root[data-skin="minecraft"] .profile-menu .skin-choice > span, :root[data-skin="minecraft"] .profile-menu .skin-choice > b { color: #fff; }
 :root[data-skin="minecraft"] .profile-menu .skin-choice + .skin-choice { border-top: 0; margin-top: 6px; }
+
+/* ---------- Walking chick on top of the selected account card ---------- */
+:root[data-skin="minecraft"] .mc-card-walker { height: 33px; left: 10px; pointer-events: none; position: absolute; right: 10px; top: -33px; }
+:root[data-skin="minecraft"] .mc-walker { bottom: 0; height: 33px; left: 0; position: absolute; width: 40px; will-change: transform; }
+:root[data-skin="minecraft"] .mc-walker-flip { display: block; height: 100%; transform-origin: 50% 100%; width: 100%; }
+:root[data-skin="minecraft"] .mc-walker-sprite { display: block; height: 33px; overflow: visible; width: 40px; }
+:root[data-skin="minecraft"] .mc-walker-body { transform-box: fill-box; transform-origin: 60% 100%; }
+:root[data-skin="minecraft"] .mc-walker-legs-b, :root[data-skin="minecraft"] .mc-walker-eye-shut { display: none; }
+:root[data-skin="minecraft"] .mc-walker .hamster-z { display: none; }
+/* walk: legs step and the body bobs */
+:root[data-skin="minecraft"] .mc-walker[data-mode="walk"] .mc-walker-legs-a { animation: mc-step-a .32s steps(1) infinite; }
+:root[data-skin="minecraft"] .mc-walker[data-mode="walk"] .mc-walker-legs-b { animation: mc-step-b .32s steps(1) infinite; display: inline; }
+:root[data-skin="minecraft"] .mc-walker[data-mode="walk"] .mc-walker-body { animation: mc-bob .32s steps(1) infinite; }
+@keyframes mc-step-a { 0% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes mc-step-b { 0% { opacity: 0; } 50% { opacity: 1; } }
+@keyframes mc-bob { 0% { transform: translateY(0); } 50% { transform: translateY(-.6px); } }
+/* peck: tip forward to the ground and back */
+:root[data-skin="minecraft"] .mc-walker[data-mode="peck"] .mc-walker-body { animation: mc-peck .6s ease-in-out infinite; }
+@keyframes mc-peck { 0%, 55%, 100% { transform: rotate(0); } 25% { transform: rotate(22deg); } }
+/* look: glance up */
+:root[data-skin="minecraft"] .mc-walker[data-mode="look"] .mc-walker-body { animation: mc-look 1.6s ease-in-out infinite; }
+@keyframes mc-look { 0%, 100% { transform: rotate(0); } 40%, 60% { transform: rotate(-8deg); } }
+/* blink and sleep: eyes shut; sleeping sits down (legs tucked) and breathes, z's float up */
+:root[data-skin="minecraft"] .mc-walker.blink .mc-walker-eye-open, :root[data-skin="minecraft"] .mc-walker[data-mode="sleep"] .mc-walker-eye-open { display: none; }
+:root[data-skin="minecraft"] .mc-walker.blink .mc-walker-eye-shut, :root[data-skin="minecraft"] .mc-walker[data-mode="sleep"] .mc-walker-eye-shut { display: inline; }
+:root[data-skin="minecraft"] .mc-walker[data-mode="sleep"] .mc-walker-legs-a { display: none; }
+:root[data-skin="minecraft"] .mc-walker[data-mode="sleep"] .mc-walker-body { animation: mc-sleep-breathe 3s ease-in-out infinite; transform: translateY(2px); }
+@keyframes mc-sleep-breathe { 0%, 100% { transform: translateY(5px) scaleY(1); } 50% { transform: translateY(5px) scaleY(.94); } }
+:root[data-skin="minecraft"] .mc-walker[data-mode="sleep"] .hamster-z { display: block; }
+:root[data-skin="minecraft"] .mc-walker .hamster-z-one { left: 30px; top: -2px; }
+:root[data-skin="minecraft"] .mc-walker .hamster-z-two { left: 37px; top: -12px; }
+:root[data-skin="minecraft"] .mc-walker .hamster-z-three { left: 44px; top: -24px; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="minecraft"] .mc-walker *, :root[data-skin="minecraft"] .mc-walker { animation: none !important; }
+}
+
+/* Pixel-art icons: hotbar items at 2x (32px) so every texel is crisp; slot sizes unchanged */
+:root[data-skin="minecraft"] .mc-pixel-icon { image-rendering: pixelated; }
+:root[data-skin="minecraft"] .bottom-nav .mc-pixel-icon { height: 32px; width: 32px; }
