@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { bedrock, deepslate, dirt, grassSide, ores, stone, toCanvas, type Px } from './textures'
+import { CHANGE_EVENT, importedTexture, type PackKey } from './texturePack'
 
 // Minecraft skin background: a 2D cross-section of 64px blocks behind the page.
 // Sky and grass at the top, then dirt, stone with ores, deepslate, and bedrock at the
@@ -47,12 +48,14 @@ export default function BlockWorld() {
 
   useEffect(() => {
     const canvas = ref.current!, box = host.current!, page = box.parentElement!
-    const tex = {
-      grass: toCanvas(grassSide()), dirt: toCanvas(dirt()), stone: toCanvas(stone()), deep: toCanvas(deepslate()), bedrock: toCanvas(bedrock()),
-      coal: toCanvas(ores.coal()), iron: toCanvas(ores.iron()), gold: toCanvas(ores.gold()), redstone: toCanvas(ores.redstone()),
-      lapis: toCanvas(ores.lapis()), diamond: toCanvas(ores.diamond()), deepDiamond: toCanvas(ores.deepDiamond()),
-      leaves: toCanvas(leaves()), log: toCanvas(oakLog()), torch: toCanvas(torch()),
-    }
+    const own = (key: PackKey, drawn: () => Px) => importedTexture(key) ?? toCanvas(drawn())
+    const build = () => ({
+      grass: own('grass', grassSide), dirt: own('dirt', dirt), stone: own('stone', stone), deep: own('deep', deepslate), bedrock: own('bedrock', bedrock),
+      coal: own('coal', ores.coal), iron: own('iron', ores.iron), gold: own('gold', ores.gold), redstone: own('redstone', ores.redstone),
+      lapis: own('lapis', ores.lapis), diamond: own('diamond', ores.diamond), deepDiamond: own('deepDiamond', ores.deepDiamond),
+      leaves: own('leaves', leaves), log: own('log', oakLog), torch: own('torch', torch),
+    })
+    let tex = build()
     let lastKey = ''
     const draw = () => {
       const night = document.documentElement.dataset.theme === 'dark'
@@ -156,7 +159,9 @@ export default function BlockWorld() {
     const theme = new MutationObserver(schedule)
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     window.addEventListener('resize', schedule)
-    return () => { window.clearTimeout(timer); sizes.disconnect(); children.disconnect(); theme.disconnect(); window.removeEventListener('resize', schedule) }
+    const repack = () => { tex = build(); lastKey = ''; schedule() }
+    window.addEventListener(CHANGE_EVENT, repack)
+    return () => { window.clearTimeout(timer); sizes.disconnect(); children.disconnect(); theme.disconnect(); window.removeEventListener('resize', schedule); window.removeEventListener(CHANGE_EVENT, repack) }
   }, [])
 
   return <div aria-hidden="true" className="block-world" ref={host}><canvas ref={ref} /></div>

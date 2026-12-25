@@ -24,6 +24,7 @@ export default function SettingsPage({ aiStatus, busy, status, onDisconnect, onH
         const Preview = option.preview
         return <button aria-pressed={skin.id === option.id} className="skin-choice" key={option.id} onClick={() => { void setSkin(option.id); setSkinPickerOpen(false) }} type="button"><Preview /><span>{option.name}</span>{skin.id === option.id && <b aria-label="Current theme">✓</b>}</button>
       })}</div>}
+      {skin.SettingsRows && <skin.SettingsRows />}
       <button onClick={onManageSheet} type="button"><span><Icon name="sheet" /></span><div><strong>Google Sheet</strong><small>Open your sheet and view its link</small></div><b><Icon name="chevron-right" /></b></button>
       <button onClick={onManageAccounts} type="button"><span><Icon name="card" /></span><div><strong>Accounts &amp; holdings</strong><small>Add, rename, reorder, or archive</small></div><b><Icon name="chevron-right" /></b></button>
       <button disabled={status.readOnly} onClick={onImportMeowJot} type="button"><span><Icon name="upload" /></span><div><strong>Import from MeowJot</strong><small>Convert a CSV and add it to your Sheet</small></div><b><Icon name="chevron-right" /></b></button>

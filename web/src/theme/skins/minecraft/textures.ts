@@ -2,6 +2,8 @@
 // Each texture is a 16x16 array of colours; helpers below build them with seeded noise
 // so they read like Java Edition blocks (per-pixel shading, blotches, ore clusters).
 
+import { importedTexture } from './texturePack'
+
 export type Px = string[] // 256 colours, row by row
 const N = 16
 
@@ -184,8 +186,8 @@ export function toCanvas(px: Px): HTMLCanvasElement {
 /** Publish the textures the CSS uses (item frame, button stone, dirt) as CSS variables. */
 export function installSkinTextures() {
   const root = document.documentElement.style
-  root.setProperty('--mc-item-frame', `url(${toDataUrl(itemFrame())})`)
-  root.setProperty('--mc-stone', `url(${toDataUrl(stone(5))})`)
+  root.setProperty('--mc-item-frame', `url(${importedTexture('itemFrame')?.toDataURL('image/png') ?? toDataUrl(itemFrame())})`)
+  root.setProperty('--mc-stone', `url(${importedTexture('stone')?.toDataURL('image/png') ?? toDataUrl(stone(5))})`)
   root.setProperty('--mc-fluff', `url(${toDataUrl(fromNoise(99, ['#e9e9e9', '#f2f2f2', '#f8f8f8', '#ffffff', '#ffffff'], 0, 0.2))})`)
-  root.setProperty('--mc-dirt', `url(${toDataUrl(dirt(6))})`)
+  root.setProperty('--mc-dirt', `url(${importedTexture('dirt')?.toDataURL('image/png') ?? toDataUrl(dirt(6))})`)
 }

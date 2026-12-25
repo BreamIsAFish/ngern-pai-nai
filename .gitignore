@@ -14,3 +14,8 @@ web/test-results/
 logs/ai-responses.jsonl
 /.agents/skills/install-ngern-pai-nai/preferences.json
 .codex-briefs/
+
+# Minecraft textures are the user's own game files: never commit them
+*.jar
+npn-textures*.zip
+**/assets/minecraft/textures/**

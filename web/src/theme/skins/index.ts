@@ -4,6 +4,8 @@ import SleepingHamster from '../../accounts/SleepingHamster'
 import { Chick3D } from './minecraft/Chick'
 import CardWalker from './minecraft/CardWalker'
 import { pixelIcons } from './minecraft/PixelIcons'
+import MinecraftTextureRow from './minecraft/TextureRow'
+import { applyPack, CHANGE_EVENT, loadPack } from './minecraft/texturePack'
 import BlockWorld from './minecraft/BlockWorld'
 import { installSkinTextures } from './minecraft/textures'
 
@@ -18,6 +20,8 @@ export interface Skin {
   Background?: ComponentType
   /** Optional replacements for app icons, by Icon name. Missing names keep the default icon. */
   icons?: Record<string, ComponentType<{ size: number }>>
+  /** Extra rows the skin adds to Settings, under the Theme row, while it is active. */
+  SettingsRows?: ComponentType
   load?: () => Promise<unknown>
 }
 
@@ -33,10 +37,13 @@ export const skins: Skin[] = [
   { id: 'paper-butter', name: 'Paper Butter', preview: PaperPreview, Mascot: Hamster, CardMascot: SleepingHamster },
   {
     id: 'minecraft', name: 'Minecraft', preview: MinecraftPreview, Mascot: MinecraftMascot,
-    CardMascot: CardWalker, Background: BlockWorld, icons: pixelIcons,
+    CardMascot: CardWalker, Background: BlockWorld, icons: pixelIcons, SettingsRows: MinecraftTextureRow,
     load: async () => {
       await Promise.all([import('./minecraft/skin.css'), import('@fontsource/jersey-10'), import('@fontsource/pixelify-sans')])
+      await applyPack(await loadPack())
       installSkinTextures()
+      window.removeEventListener(CHANGE_EVENT, installSkinTextures)
+      window.addEventListener(CHANGE_EVENT, installSkinTextures)
     },
   },
 ]
