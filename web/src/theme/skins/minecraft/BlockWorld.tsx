@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { bedrock, deepslate, dirt, grassSide, ores, stone, toCanvas, type Px } from './textures'
+import { block } from './blockTextures'
 import { CHANGE_EVENT, importedTexture, type PackKey } from './texturePack'
 
 // Minecraft skin background: a 2D cross-section of 64px blocks behind the page.
@@ -18,30 +19,6 @@ function rand(seed: number) {
   }
 }
 
-function leaves(): Px {
-  const r = rand(301)
-  return Array.from({ length: 256 }, () => {
-    const v = r()
-    return v < 0.12 ? 'rgba(0,0,0,0)' : v < 0.4 ? '#2f6b1f' : v < 0.75 ? '#3c8228' : '#4c9a33'
-  })
-}
-function oakLog(): Px {
-  const r = rand(302)
-  return Array.from({ length: 256 }, (_, i) => {
-    const x = i % 16
-    const stripe = x % 4 === 0 ? '#4a3520' : x % 4 === 2 ? '#6b4f2e' : '#5c4227'
-    return r() < 0.15 ? '#3d2b19' : stripe
-  })
-}
-function torch(): Px {
-  return Array.from({ length: 256 }, (_, i) => {
-    const x = i % 16, y = (i / 16) | 0
-    if (x >= 7 && x <= 8 && y >= 6 && y <= 15) return y < 8 ? (x === 7 ? '#ffd84a' : '#ffaa1e') : (x === 7 ? '#8a6338' : '#6b4a28')
-    if (x >= 7 && x <= 8 && y === 5) return '#fff3a8'
-    return 'rgba(0,0,0,0)'
-  })
-}
-
 export default function BlockWorld() {
   const host = useRef<HTMLDivElement>(null)
   const ref = useRef<HTMLCanvasElement>(null)
@@ -53,7 +30,8 @@ export default function BlockWorld() {
       grass: own('grass', grassSide), dirt: own('dirt', dirt), stone: own('stone', stone), deep: own('deep', deepslate), bedrock: own('bedrock', bedrock),
       coal: own('coal', ores.coal), iron: own('iron', ores.iron), gold: own('gold', ores.gold), redstone: own('redstone', ores.redstone),
       lapis: own('lapis', ores.lapis), diamond: own('diamond', ores.diamond), deepDiamond: own('deepDiamond', ores.deepDiamond),
-      leaves: own('leaves', leaves), log: own('log', oakLog), torch: own('torch', torch),
+      emerald: own('emerald', ores.emerald), copper: own('copper', ores.copper),
+      leaves: own('leaves', () => block('oak_leaves')), log: own('log', () => block('oak_log')), torch: own('torch', () => block('torch')),
     })
     let tex = build()
     let lastKey = ''
@@ -111,8 +89,8 @@ export default function BlockWorld() {
           const roll = r()
           if (kind === 'stone') {
             const depth = stoneRows > 1 ? (row - stoneTop) / (stoneRows - 1) : 0.5
-            const pick: [number, keyof typeof tex][] = depth < 0.34 ? [[0.1, 'coal'], [0.16, 'iron']]
-              : depth < 0.7 ? [[0.05, 'iron'], [0.09, 'gold'], [0.13, 'redstone'], [0.17, 'lapis'], [0.19, 'coal']]
+            const pick: [number, keyof typeof tex][] = depth < 0.34 ? [[0.1, 'coal'], [0.16, 'iron'], [0.22, 'copper']]
+              : depth < 0.7 ? [[0.05, 'iron'], [0.09, 'gold'], [0.13, 'redstone'], [0.17, 'lapis'], [0.19, 'coal'], [0.21, 'emerald']]
                 : [[0.06, 'diamond'], [0.1, 'redstone'], [0.13, 'gold'], [0.16, 'lapis']]
             const hit = pick.find(([p]) => roll < p)
             if (hit) img = tex[hit[1]]

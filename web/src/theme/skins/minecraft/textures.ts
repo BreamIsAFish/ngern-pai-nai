@@ -1,7 +1,5 @@
-// Minecraft skin: original 16x16 block textures drawn in code (no game files).
-// Each texture is a 16x16 array of colours; helpers below build them with seeded noise
-// so they read like Java Edition blocks (per-pixel shading, blotches, ore clusters).
-
+// Minecraft skin textures: baked procedural blocks with imported pack textures taking priority.
+import { block } from './blockTextures'
 import { importedTexture } from './texturePack'
 
 export type Px = string[] // 256 colours, row by row
@@ -42,105 +40,23 @@ function fromNoise(seed: number, palette: string[], smooth = 1, jitter = 0.25): 
   })
 }
 
-const STONE = ['#5f5f5f', '#6b6b6b', '#747474', '#7d7d7d', '#7d7d7d', '#878787', '#8f8f8f', '#9a9a9a']
-const DIRT = ['#5a3c27', '#6a4a32', '#79553a', '#79553a', '#866043', '#966c4a', '#a57751']
-const GRASS = ['#4a8a2f', '#549c35', '#5da83b', '#66b443', '#72be4c', '#7fc757']
-const DEEP = ['#2e2e35', '#383840', '#404049', '#484851', '#505059', '#5a5a63']
-const BEDROCK = ['#0d0d0d', '#262626', '#3b3b3b', '#565656', '#7a7a7a', '#a0a0a0']
-
-export const stone = (seed = 11) => fromNoise(seed, STONE, 1, 0.35)
-export const dirt = (seed = 21) => fromNoise(seed, DIRT, 0, 0.1)
-export const grassTop = (seed = 31) => fromNoise(seed, GRASS, 0, 0.1)
-
-export function grassSide(seed = 41): Px {
-  const d = dirt(seed), g = grassTop(seed + 1), r = rng(seed)
-  const depth = Array.from({ length: N }, () => 2 + Math.floor(r() * 3) + (r() < 0.25 ? 2 : 0))
-  return d.map((c, i) => {
-    const x = i % N, y = (i / N) | 0
-    if (y < depth[x]) return g[i]
-    if (y === depth[x] && r() < 0.5) return '#3f7a27'
-    return c
-  })
-}
-
-export function deepslate(seed = 51): Px {
-  // Horizontal grain: noise stretched along rows.
-  const r = rng(seed)
-  const rows = Array.from({ length: N }, () => r())
-  const n = blotch(seed, 0)
-  return n.map((v, i) => {
-    const y = (i / N) | 0
-    const t = Math.min(0.999, Math.max(0, rows[y] * 0.55 + v * 0.45 + (((i % N) + y * 3) % 7 === 0 ? -0.2 : 0)))
-    return DEEP[Math.floor(t * DEEP.length)]
-  })
-}
-
-export function bedrock(seed = 61): Px {
-  // Chaotic 2x2-ish clumps of black and grey.
-  const r = rng(seed)
-  const coarse = Array.from({ length: 64 }, () => Math.floor(r() * BEDROCK.length))
-  return Array.from({ length: N * N }, (_, i) => {
-    const x = i % N, y = (i / N) | 0
-    let idx = coarse[((y >> 1) * 8) + (x >> 1)]
-    if (r() < 0.3) idx = Math.floor(r() * BEDROCK.length)
-    return BEDROCK[idx]
-  })
-}
-
-/** Hand-placed ore clusters (same layout for every ore, like Java ores share a stone base). */
-const ORE_SHAPE = [
-  '................',
-  '..ab............',
-  '.abbc.....ab....',
-  '..bcc....abbc...',
-  '...c......bcc...',
-  '...........c....',
-  '.....ab.........',
-  '....abbc.....ab.',
-  '....bbcc....abbc',
-  '.....cc.....bcc.',
-  '..............c.',
-  '.ab.............',
-  'abbc.....ab.....',
-  '.bcc....abbc....',
-  '..c.....bbcc....',
-  '.........cc.....',
-]
-
-function ore(base: Px, light: string, mid: string, dark: string, shape = ORE_SHAPE): Px {
-  return base.map((c, i) => {
-    const ch = shape[(i / N) | 0][i % N]
-    return ch === 'a' ? light : ch === 'b' ? mid : ch === 'c' ? dark : c
-  })
-}
-
-const DIAMOND_SHAPE = [
-  '................',
-  '...a............',
-  '..abc......a....',
-  '...c......abc...',
-  '...........c....',
-  '......a.........',
-  '.....abc........',
-  '....abbbc.......',
-  '.....bbc.....a..',
-  '......c.....abc.',
-  '.............c..',
-  '..a.............',
-  '.abc.....a......',
-  '..c.....abc.....',
-  '.........c......',
-  '................',
-]
+export const stone = (_seed = 11): Px => block('stone')
+export const dirt = (_seed = 21): Px => block('dirt')
+export const grassTop = (_seed = 31): Px => block('grass_block_top')
+export const grassSide = (_seed = 41): Px => block('grass_block_side')
+export const deepslate = (_seed = 51): Px => block('deepslate')
+export const bedrock = (_seed = 61): Px => block('bedrock')
 
 export const ores = {
-  coal: () => ore(stone(71), '#3a3a3a', '#222222', '#111111'),
-  iron: () => ore(stone(72), '#e8c9ad', '#d8a98a', '#a8775a'),
-  gold: () => ore(stone(73), '#fff5a0', '#f5d43a', '#c18a14'),
-  redstone: () => ore(stone(74), '#ff5a4a', '#d81010', '#8a0000'),
-  lapis: () => ore(stone(75), '#5d8cf0', '#1f4fc7', '#123084'),
-  diamond: () => ore(stone(76), '#d4fffa', '#4ee8db', '#18a39a', DIAMOND_SHAPE),
-  deepDiamond: () => ore(deepslate(77), '#d4fffa', '#4ee8db', '#18a39a', DIAMOND_SHAPE),
+  coal: (): Px => block('coal_ore'),
+  copper: (): Px => block('copper_ore'),
+  iron: (): Px => block('iron_ore'),
+  gold: (): Px => block('gold_ore'),
+  redstone: (): Px => block('redstone_ore'),
+  emerald: (): Px => block('emerald_ore'),
+  lapis: (): Px => block('lapis_ore'),
+  diamond: (): Px => block('diamond_ore'),
+  deepDiamond: (): Px => block('deepslate_diamond_ore'),
 }
 
 /** Item frame: dark wood rim with lighter edge pixels and darker corners, leather backing. */
@@ -159,12 +75,19 @@ export function itemFrame(): Px {
   })
 }
 
+function transparent(c: string) {
+  if (c === '' || c.toLowerCase() === 'transparent') return true
+  const rgba = c.match(/^rgba\(\s*[^,]+,\s*[^,]+,\s*[^,]+,\s*([^)]+)\)$/i)
+  return Boolean(rgba && Number(rgba[1]) === 0)
+}
+
 export function toDataUrl(px: Px, scale = 1): string {
   const canvas = document.createElement('canvas')
   canvas.width = N * scale
   canvas.height = N * scale
   const ctx = canvas.getContext('2d')!
   px.forEach((c, i) => {
+    if (transparent(c)) return
     ctx.fillStyle = c
     ctx.fillRect((i % N) * scale, ((i / N) | 0) * scale, scale, scale)
   })
@@ -177,6 +100,7 @@ export function toCanvas(px: Px): HTMLCanvasElement {
   canvas.height = N
   const ctx = canvas.getContext('2d')!
   px.forEach((c, i) => {
+    if (transparent(c)) return
     ctx.fillStyle = c
     ctx.fillRect(i % N, (i / N) | 0, 1, 1)
   })
